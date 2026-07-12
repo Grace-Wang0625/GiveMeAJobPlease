@@ -1,6 +1,7 @@
 import type { Job } from '../types/job';
 import { formatDateTime } from '../utils/date';
 import { getDaysSinceLastActivity, getDisplayLifecycleStatus } from '../utils/jobStatus';
+import { formatNextActionLabel, getActiveNextAction, getNextActionUrgency } from '../utils/nextAction';
 
 type JobCardProps = {
   job: Job;
@@ -16,18 +17,39 @@ const statusStyles: Record<string, string> = {
 };
 
 const stageStyles: Record<string, string> = {
+  面试: 'bg-blue-50 text-blue-700 ring-blue-200',
+  'HR 面': 'bg-blue-50 text-blue-700 ring-blue-200',
   Interview: 'bg-blue-50 text-blue-700 ring-blue-200',
   'HR Interview': 'bg-blue-50 text-blue-700 ring-blue-200',
   OA: 'bg-cyan-50 text-cyan-700 ring-cyan-200',
+  作业: 'bg-amber-50 text-amber-700 ring-amber-200',
   'Take-home': 'bg-amber-50 text-amber-700 ring-amber-200',
+};
+
+const displayStatusLabels: Record<string, string> = {
+  Offer: 'Offer',
+  Rejected: '已拒绝',
+  Inactive: '停滞',
+  Active: '进行中',
+};
+
+const urgencyStyles = {
+  overdue: 'border-rose-200 bg-rose-50 text-rose-800',
+  within24Hours: 'border-amber-300 bg-amber-50 text-amber-900',
+  within3Days: 'border-amber-200 bg-amber-50/70 text-amber-800',
+  within7Days: 'border-sky-100 bg-sky-50 text-sky-800',
+  later: 'border-slate-200 bg-slate-50 text-slate-700',
+  none: 'border-slate-200 bg-slate-50 text-slate-700',
 };
 
 export function JobCard({ job, isSelected, onSelect, now }: JobCardProps) {
   const displayStatus = getDisplayLifecycleStatus(job, now);
   const isInactive = displayStatus === 'Inactive';
   const stageClass = stageStyles[job.currentStage] ?? 'bg-slate-50 text-slate-600 ring-slate-200';
-  const label = displayStatus === 'Active' ? job.currentStage : displayStatus;
+  const label = displayStatus === 'Active' ? job.currentStage : displayStatusLabels[displayStatus];
   const labelClass = displayStatus === 'Active' ? stageClass : statusStyles[displayStatus];
+  const nextAction = getActiveNextAction(job);
+  const urgency = getNextActionUrgency(nextAction, now);
 
   return (
     <button
@@ -52,10 +74,11 @@ export function JobCard({ job, isSelected, onSelect, now }: JobCardProps) {
         <span className="shrink-0 whitespace-nowrap">{formatDateTime(job.lastActivityAt)}</span>
       </div>
 
-      <div className="mt-3 flex min-w-0 gap-1.5 rounded bg-slate-50 px-3 py-2 text-sm text-slate-700">
-        <span className="shrink-0 font-medium text-slate-900">Next:</span>
-        <span className="min-w-0 truncate">{job.nextAction}</span>
-      </div>
+      {nextAction ? (
+        <div className={`mt-3 rounded border px-3 py-2 text-sm ${urgencyStyles[urgency]}`}>
+          <p className="line-clamp-2 font-medium">{formatNextActionLabel(nextAction, now)}</p>
+        </div>
+      ) : null}
       {isInactive ? (
         <p className="mt-3 text-sm font-medium text-slate-500">已 {getDaysSinceLastActivity(job, now)} 天无进展</p>
       ) : null}

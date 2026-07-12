@@ -9,8 +9,8 @@ const filterOptions: FilterOption[] = [
   { value: 'all', label: '全部' },
   { value: 'active', label: '进行中' },
   { value: 'offer', label: 'Offer' },
-  { value: 'rejected', label: 'Rejected' },
-  { value: 'inactive', label: 'Inactive' },
+  { value: 'rejected', label: '已拒绝' },
+  { value: 'inactive', label: '停滞' },
 ];
 
 type FilterTabsProps = {

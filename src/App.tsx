@@ -1,43 +1,393 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { CreateJobDialog } from './components/CreateJobDialog';
+import { DeleteJobDialog } from './components/DeleteJobDialog';
 import { FilterTabs } from './components/FilterTabs';
 import { JobDetail } from './components/JobDetail';
 import { JobList } from './components/JobList';
-import { jobs } from './data/jobs';
-import type { JobStatusFilter } from './types/job';
-import { loadJobsWithMigration } from './utils/jobStorage';
+import { JobSearchBox } from './components/JobSearchBox';
+import { Toast } from './components/Toast';
+import type { ApplicationProcessEvent, Job, JobDraft, JobStatusFilter, NextAction } from './types/job';
+import { createJobFromDraft, createJobId } from './utils/jobFactory';
+import { getSourceNameFromUrl, validateJobDraft } from './utils/jobDraft';
+import { loadCaptureDraft, loadJobs, saveJobs, subscribeCaptureDraftChanges } from './utils/jobStorage';
 import { matchesJobFilter } from './utils/jobStatus';
+import { getActiveNextAction, sortJobsByAttentionPriority } from './utils/nextAction';
+import { applyProcessDerivedFields, createNextActionFromProcessEvent } from './utils/processEvents';
+
+type ToastState = {
+  actionLabel?: string;
+  message: string;
+  onAction?: () => void;
+  timeoutMs: number;
+};
 
 export default function App() {
   const now = useMemo(() => new Date(), []);
-  const [storedJobs] = useState(() => loadJobsWithMigration(jobs));
-  const sortedJobs = useMemo(
-    () => [...storedJobs].sort((a, b) => new Date(b.lastActivityAt).getTime() - new Date(a.lastActivityAt).getTime()),
-    [storedJobs],
-  );
+  const [jobsState, setJobsState] = useState<Job[]>([]);
+  const [isStorageReady, setIsStorageReady] = useState(false);
+  const [createJobDraft, setCreateJobDraft] = useState<JobDraft | null>(null);
+  const [createDialogMode, setCreateDialogMode] = useState<'create' | 'edit'>('create');
+  const [editingJobId, setEditingJobId] = useState<string | null>(null);
+  const [isCreateJobOpen, setIsCreateJobOpen] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [toast, setToast] = useState<ToastState | null>(null);
   const [activeFilter, setActiveFilter] = useState<JobStatusFilter>('all');
   const filterCounts = useMemo(
     () => ({
-      all: sortedJobs.filter((job) => matchesJobFilter(job, 'all', now)).length,
-      active: sortedJobs.filter((job) => matchesJobFilter(job, 'active', now)).length,
-      offer: sortedJobs.filter((job) => matchesJobFilter(job, 'offer', now)).length,
-      rejected: sortedJobs.filter((job) => matchesJobFilter(job, 'rejected', now)).length,
-      inactive: sortedJobs.filter((job) => matchesJobFilter(job, 'inactive', now)).length,
+      all: jobsState.filter((job) => matchesJobFilter(job, 'all', now)).length,
+      active: jobsState.filter((job) => matchesJobFilter(job, 'active', now)).length,
+      offer: jobsState.filter((job) => matchesJobFilter(job, 'offer', now)).length,
+      rejected: jobsState.filter((job) => matchesJobFilter(job, 'rejected', now)).length,
+      inactive: jobsState.filter((job) => matchesJobFilter(job, 'inactive', now)).length,
     }),
-    [now, sortedJobs],
+    [jobsState, now],
+  );
+  const lifecycleFilteredJobs = useMemo(
+    () => jobsState.filter((job) => matchesJobFilter(job, activeFilter, now)),
+    [activeFilter, jobsState, now],
+  );
+  const searchedJobs = useMemo(
+    () => lifecycleFilteredJobs.filter((job) => matchesJobSearch(job, searchQuery)),
+    [lifecycleFilteredJobs, searchQuery],
   );
   const filteredJobs = useMemo(
-    () => sortedJobs.filter((job) => matchesJobFilter(job, activeFilter, now)),
-    [activeFilter, now, sortedJobs],
+    () => sortJobsByAttentionPriority(searchedJobs, now),
+    [now, searchedJobs],
   );
-  const [selectedJobId, setSelectedJobId] = useState(sortedJobs[0]?.id ?? '');
-  const selectedJob = filteredJobs.find((job) => job.id === selectedJobId) ?? filteredJobs[0] ?? sortedJobs[0];
+  const [selectedJobId, setSelectedJobId] = useState('');
+  const selectedJob = filteredJobs.find((job) => job.id === selectedJobId) ?? filteredJobs[0] ?? null;
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function hydrateJobs() {
+      const storedJobs = await loadJobs();
+
+      if (!isMounted) {
+        return;
+      }
+
+      setJobsState(storedJobs);
+      setIsStorageReady(true);
+
+      const pendingDraft = await loadCaptureDraft();
+      if (pendingDraft && isMounted) {
+        openCreateJobDialog(pendingDraft);
+      }
+    }
+
+    void hydrateJobs();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    return subscribeCaptureDraftChanges(() => {
+      void loadCaptureDraft().then((pendingDraft) => {
+        if (pendingDraft) {
+          openCreateJobDialog(pendingDraft);
+        }
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!isStorageReady) {
+      return;
+    }
+
+    void saveJobs(jobsState);
+  }, [isStorageReady, jobsState]);
+
+  useEffect(() => {
+    if (selectedJob && selectedJob.id !== selectedJobId) {
+      setSelectedJobId(selectedJob.id);
+      return;
+    }
+
+    if (!selectedJob && selectedJobId) {
+      setSelectedJobId('');
+    }
+  }, [selectedJob, selectedJobId]);
+
+  useEffect(() => {
+    if (!isCreateJobOpen || createDialogMode !== 'edit' || !editingJobId) {
+      return;
+    }
+
+    const editingJob = jobsState.find((job) => job.id === editingJobId && !job.deletedAt);
+    if (!editingJob) {
+      closeCreateJobDialog();
+    }
+  }, [createDialogMode, editingJobId, isCreateJobOpen, jobsState]);
+
+  useEffect(() => {
+    if (!toast) {
+      return undefined;
+    }
+
+    const timeoutId = window.setTimeout(() => setToast(null), toast.timeoutMs);
+    return () => window.clearTimeout(timeoutId);
+  }, [toast]);
 
   function handleFilterChange(filter: JobStatusFilter) {
     setActiveFilter(filter);
-    const firstMatchingJob = sortedJobs.find((job) => matchesJobFilter(job, filter, now));
+    const firstMatchingJob = sortJobsByAttentionPriority(
+      jobsState.filter((job) => matchesJobFilter(job, filter, now)).filter((job) => matchesJobSearch(job, searchQuery)),
+      now,
+    )[0];
     if (firstMatchingJob) {
       setSelectedJobId(firstMatchingJob.id);
     }
+  }
+
+  function openCreateJobDialog(draft?: JobDraft) {
+    setCreateJobDraft(draft ?? createEmptyManualDraft());
+    setCreateDialogMode('create');
+    setEditingJobId(null);
+    setIsCreateJobOpen(true);
+  }
+
+  function closeCreateJobDialog() {
+    setCreateJobDraft(null);
+    setEditingJobId(null);
+    setIsCreateJobOpen(false);
+  }
+
+  function handleCreateJob(draft: JobDraft) {
+    let newJob: Job;
+
+    try {
+      newJob = createJobFromDraft(draft);
+    } catch (error) {
+      setToast({ message: error instanceof Error ? error.message : '岗位信息不完整', timeoutMs: 3000 });
+      return;
+    }
+
+    setJobsState((currentJobs) => [newJob, ...currentJobs]);
+    setSelectedJobId(newJob.id);
+    closeCreateJobDialog();
+
+    if (activeFilter !== 'all' && activeFilter !== 'active') {
+      setActiveFilter('active');
+    }
+
+    setToast({ message: '岗位已新增', timeoutMs: 3000 });
+  }
+
+  function openEditJobDialog(job: Job) {
+    setCreateJobDraft(jobDraftFromJob(job));
+    setCreateDialogMode('edit');
+    setEditingJobId(job.id);
+    setIsCreateJobOpen(true);
+  }
+
+  function handleEditJob(draft: JobDraft) {
+    if (!editingJobId) {
+      closeCreateJobDialog();
+      return;
+    }
+
+    const existingJob = jobsState.find((job) => job.id === editingJobId && !job.deletedAt);
+    if (!existingJob) {
+      closeCreateJobDialog();
+      return;
+    }
+
+    let updatedJob: Job;
+
+    try {
+      updatedJob = updateJobFromDraft(existingJob, draft);
+    } catch (error) {
+      setToast({ message: error instanceof Error ? error.message : '岗位信息不完整', timeoutMs: 3000 });
+      return;
+    }
+
+    setJobsState((currentJobs) => currentJobs.map((job) => (job.id === updatedJob.id ? updatedJob : job)));
+    setSelectedJobId(updatedJob.id);
+    closeCreateJobDialog();
+
+    if (!matchesJobFilter(updatedJob, activeFilter, new Date())) {
+      setActiveFilter(updatedJob.lifecycleStatus === 'active' ? 'active' : 'all');
+    }
+
+    setToast({ message: '岗位已更新', timeoutMs: 3000 });
+  }
+
+  function handleConfirmJobDialog(draft: JobDraft) {
+    if (createDialogMode === 'edit') {
+      handleEditJob(draft);
+      return;
+    }
+
+    handleCreateJob(draft);
+  }
+
+  function handleConfirmDelete() {
+    if (!selectedJob) {
+      return;
+    }
+
+    const deletedJob = selectedJob;
+    const timestamp = new Date().toISOString();
+    const nextJobs = jobsState.map((job) => (job.id === deletedJob.id ? { ...job, deletedAt: timestamp } : job));
+    const nextFilteredJobs = sortJobsByAttentionPriority(
+      nextJobs.filter((job) => matchesJobFilter(job, activeFilter, now)),
+      now,
+    );
+
+    setJobsState(nextJobs);
+    setSelectedJobId(nextFilteredJobs[0]?.id ?? '');
+    setIsDeleteDialogOpen(false);
+    setToast({
+      actionLabel: '撤销',
+      message: '岗位已删除',
+      onAction: () => handleUndoDelete(deletedJob),
+      timeoutMs: 5000,
+    });
+  }
+
+  function handleUndoDelete(jobToRestore: Job) {
+    setJobsState((currentJobs) =>
+      currentJobs.map((job) => (job.id === jobToRestore.id ? { ...jobToRestore, deletedAt: undefined } : job)),
+    );
+    if (!matchesJobFilter({ ...jobToRestore, deletedAt: undefined }, activeFilter, now)) {
+      setActiveFilter('all');
+    }
+    setSelectedJobId(jobToRestore.id);
+    setToast({ message: '已恢复', timeoutMs: 3000 });
+  }
+
+  function handleSaveNextAction(nextAction: NextAction) {
+    if (!selectedJob) {
+      return;
+    }
+
+    const timestamp = new Date().toISOString();
+    setJobsState((currentJobs) =>
+      currentJobs.map((job) => (job.id === selectedJob.id ? upsertProcessEventFromNextAction(job, nextAction, timestamp) : job)),
+    );
+    setToast({ message: '下一步已保存', timeoutMs: 3000 });
+  }
+
+  function handleCompleteNextAction() {
+    const activeNextAction = selectedJob ? getActiveNextAction(selectedJob) : undefined;
+
+    if (!selectedJob || !activeNextAction?.sourceEventId) {
+      return;
+    }
+
+    const completedAt = new Date().toISOString();
+
+    setJobsState((currentJobs) =>
+      currentJobs.map((job) =>
+        job.id === selectedJob.id ? completeProcessAction(job, activeNextAction.sourceEventId!, completedAt) : job,
+      ),
+    );
+    setSelectedJobId(selectedJob.id);
+    setToast({ message: '已标记完成', timeoutMs: 3000 });
+  }
+
+  function handleDeleteNextAction() {
+    const activeNextAction = selectedJob ? getActiveNextAction(selectedJob) : undefined;
+
+    if (!selectedJob || !activeNextAction?.sourceEventId) {
+      return;
+    }
+
+    const timestamp = new Date().toISOString();
+    setJobsState((currentJobs) =>
+      currentJobs.map((job) =>
+        job.id === selectedJob.id ? cancelProcessAction(job, activeNextAction.sourceEventId!, timestamp) : job,
+      ),
+    );
+    setToast({ message: '下一步已删除', timeoutMs: 3000 });
+  }
+
+  function handleSaveProcessEvent(processEvent: ApplicationProcessEvent) {
+    if (!selectedJob) {
+      return;
+    }
+
+    const timestamp = new Date().toISOString();
+    setJobsState((currentJobs) =>
+      currentJobs.map((job) => {
+        if (job.id !== selectedJob.id) {
+          return job;
+        }
+
+        const eventExists = job.timeline.some((event) => event.id === processEvent.id);
+        const nextTimeline = eventExists
+          ? job.timeline.map((event) => (event.id === processEvent.id ? { ...processEvent, updatedAt: timestamp } : event))
+          : [...job.timeline, { ...processEvent, jobId: job.id, createdAt: timestamp, updatedAt: timestamp }];
+        const nextActionFromEvent = createNextActionFromProcessEvent(processEvent);
+        const shouldRemoveLinkedNextAction =
+          job.nextAction?.sourceEventId === processEvent.id && !nextActionFromEvent;
+        const nextJob = applyProcessDerivedFields(
+          {
+            ...job,
+            timeline: nextTimeline,
+            nextAction: nextActionFromEvent ?? (shouldRemoveLinkedNextAction ? undefined : job.nextAction),
+            updatedAt: timestamp,
+          },
+          timestamp,
+        );
+
+        return nextJob;
+      }),
+    );
+    setToast({ message: '招聘流程已保存', timeoutMs: 3000 });
+  }
+
+  function handleDeleteProcessEvent(eventId: string) {
+    if (!selectedJob) {
+      return;
+    }
+
+    const timestamp = new Date().toISOString();
+    setJobsState((currentJobs) =>
+      currentJobs.map((job) => {
+        if (job.id !== selectedJob.id) {
+          return job;
+        }
+
+        return applyProcessDerivedFields(
+          {
+            ...job,
+            timeline: job.timeline.filter((event) => event.id !== eventId),
+            nextAction: job.nextAction?.sourceEventId === eventId ? undefined : job.nextAction,
+            updatedAt: timestamp,
+          },
+          timestamp,
+        );
+      }),
+    );
+    setToast({ message: '招聘流程已删除', timeoutMs: 3000 });
+  }
+
+  function handleSaveProcessQuickNote(eventId: string, quickNote: string | undefined) {
+    if (!selectedJob) {
+      return;
+    }
+
+    const timestamp = new Date().toISOString();
+    setJobsState((currentJobs) =>
+      currentJobs.map((job) =>
+        job.id === selectedJob.id
+          ? {
+              ...job,
+              timeline: job.timeline.map((event) =>
+                event.id === eventId ? { ...event, quickNote, updatedAt: timestamp } : event,
+              ),
+              updatedAt: timestamp,
+            }
+          : job,
+      ),
+    );
+    setToast({ message: quickNote ? '面试速记已保存' : '面试速记已删除', timeoutMs: 3000 });
   }
 
   return (
@@ -45,11 +395,20 @@ export default function App() {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-8 py-5">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">Job Pipeline</p>
+            <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">求职进展</p>
             <h1 className="text-2xl font-semibold tracking-tight text-slate-950">求职岗位管理</h1>
           </div>
-          <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-600">
-            {filteredJobs.length} roles
+          <div className="flex items-center gap-3">
+            <button
+              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-800"
+              type="button"
+              onClick={() => openCreateJobDialog()}
+            >
+              + 新增岗位
+            </button>
+            <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-600">
+              {filteredJobs.length} 个岗位
+            </div>
           </div>
         </div>
       </header>
@@ -57,10 +416,12 @@ export default function App() {
       <div className="mx-auto grid max-w-7xl grid-cols-[400px_minmax(0,1fr)] gap-6 px-8 py-6">
         <aside className="min-w-0">
           <div className="mb-4 space-y-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Home</h2>
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">岗位</h2>
             <FilterTabs activeFilter={activeFilter} counts={filterCounts} onChange={handleFilterChange} />
+            <JobSearchBox value={searchQuery} onChange={setSearchQuery} />
           </div>
           <JobList
+            emptyMessage={searchQuery.trim() ? '没有找到相关岗位' : '暂无岗位'}
             jobs={filteredJobs}
             selectedJobId={selectedJob?.id ?? ''}
             onSelectJob={setSelectedJobId}
@@ -69,13 +430,216 @@ export default function App() {
         </aside>
 
         {selectedJob ? (
-          <JobDetail job={selectedJob} now={now} />
+          <JobDetail
+            job={selectedJob}
+            now={now}
+            onDeleteJob={() => setIsDeleteDialogOpen(true)}
+            onEditJob={() => openEditJobDialog(selectedJob)}
+            onSaveNextAction={handleSaveNextAction}
+            onCompleteNextAction={handleCompleteNextAction}
+            onDeleteNextAction={handleDeleteNextAction}
+            onSaveProcessEvent={handleSaveProcessEvent}
+            onDeleteProcessEvent={handleDeleteProcessEvent}
+            onSaveProcessQuickNote={handleSaveProcessQuickNote}
+          />
         ) : (
-          <main className="rounded-md border border-slate-200 bg-white p-8 text-slate-600">
-            No jobs match this filter.
+          <main className="rounded-md border border-slate-200 bg-white p-8 text-slate-600 shadow-panel">
+            <h2 className="text-xl font-semibold text-slate-950">还没有记录岗位</h2>
+            <p className="mt-2 text-sm">浏览岗位页面并点击插件，或手动新增岗位。</p>
           </main>
         )}
       </div>
+
+      <CreateJobDialog
+        initialValues={createJobDraft}
+        isOpen={isCreateJobOpen}
+        mode={createDialogMode}
+        onClose={closeCreateJobDialog}
+        onConfirm={handleConfirmJobDialog}
+        title={
+          createDialogMode === 'edit' && editingJobId
+            ? `${jobsState.find((job) => job.id === editingJobId)?.company ?? ''} - ${
+                jobsState.find((job) => job.id === editingJobId)?.jobTitle ?? ''
+              }`
+            : undefined
+        }
+      />
+      <DeleteJobDialog
+        isOpen={isDeleteDialogOpen}
+        job={selectedJob}
+        onCancel={() => setIsDeleteDialogOpen(false)}
+        onConfirm={handleConfirmDelete}
+      />
+      {toast ? <Toast actionLabel={toast.actionLabel} message={toast.message} onAction={toast.onAction} /> : null}
     </div>
   );
+}
+
+function updateJobFromDraft(existingJob: Job, draft: JobDraft): Job {
+  const validation = validateJobDraft(draft);
+
+  if (!validation.normalizedDraft) {
+    throw new Error(Object.values(validation.errors)[0] ?? '岗位信息不完整');
+  }
+
+  const normalizedDraft = validation.normalizedDraft;
+  const timestamp = new Date().toISOString();
+  const sourceName =
+    normalizedDraft.sourceName?.trim() || getSourceNameFromUrl(normalizedDraft.sourceUrl) || undefined;
+  const salaryRange = normalizedDraft.salaryRange?.trim() || undefined;
+
+  return {
+    ...existingJob,
+    sourceType: existingJob.sourceType,
+    company: normalizedDraft.company,
+    jobTitle: normalizedDraft.jobTitle,
+    location: normalizedDraft.location?.trim() || '未填写',
+    salaryRange,
+    sourceUrl: normalizedDraft.sourceUrl,
+    sourceName,
+    resumeName: normalizedDraft.resumeName?.trim() ?? '',
+    originalJd: normalizedDraft.originalJd,
+    updatedAt: timestamp,
+    descriptionOriginal: normalizedDraft.originalJd,
+    source: sourceName,
+  };
+}
+
+function jobDraftFromJob(job: Job): JobDraft {
+  return {
+    sourceType: job.sourceType,
+    company: job.company,
+    jobTitle: job.jobTitle,
+    location: job.location,
+    salaryRange: job.salaryRange,
+    sourceUrl: job.sourceUrl ?? '',
+    sourceName: job.sourceName ?? job.source,
+    resumeName: job.resumeName,
+    originalJd: job.originalJd ?? job.descriptionOriginal,
+  };
+}
+
+function matchesJobSearch(job: Job, query: string): boolean {
+  const normalizedQuery = query.trim().toLowerCase();
+
+  if (!normalizedQuery) {
+    return true;
+  }
+
+  return `${job.company} ${job.jobTitle}`.toLowerCase().includes(normalizedQuery);
+}
+
+function createEmptyManualDraft(): JobDraft {
+  return {
+    sourceType: 'manual',
+    company: '',
+    jobTitle: '',
+    location: '',
+    salaryRange: '',
+    sourceUrl: '',
+    sourceName: '',
+    resumeName: '',
+    originalJd: '',
+  };
+}
+
+function upsertProcessEventFromNextAction(job: Job, nextAction: NextAction, timestamp: string): Job {
+  const existingEvent = nextAction.sourceEventId
+    ? job.timeline.find((event) => event.id === nextAction.sourceEventId)
+    : undefined;
+  const processEvent = processEventFromNextAction(job.id, nextAction, timestamp, existingEvent);
+  const timeline = existingEvent
+    ? job.timeline.map((event) => (event.id === existingEvent.id ? processEvent : event))
+    : [...job.timeline, processEvent];
+
+  return applyProcessDerivedFields(
+    {
+      ...job,
+      timeline,
+      updatedAt: timestamp,
+    },
+    timestamp,
+  );
+}
+
+function completeProcessAction(job: Job, eventId: string, completedAt: string): Job {
+  return applyProcessDerivedFields(
+    {
+      ...job,
+      timeline: job.timeline.map((event) =>
+        event.id === eventId
+          ? {
+              ...event,
+              status: 'completed',
+              completedAt,
+              updatedAt: completedAt,
+            }
+          : event,
+      ),
+      updatedAt: completedAt,
+    },
+    completedAt,
+  );
+}
+
+function cancelProcessAction(job: Job, eventId: string, timestamp: string): Job {
+  return applyProcessDerivedFields(
+    {
+      ...job,
+      timeline: job.timeline.map((event) =>
+        event.id === eventId
+          ? {
+              ...event,
+              status: 'cancelled',
+              updatedAt: timestamp,
+            }
+          : event,
+      ),
+      updatedAt: timestamp,
+    },
+    timestamp,
+  );
+}
+
+function processEventFromNextAction(
+  jobId: string,
+  nextAction: NextAction,
+  timestamp: string,
+  existingEvent?: ApplicationProcessEvent,
+): ApplicationProcessEvent {
+  const eventType = getProcessEventTypeFromNextAction(nextAction);
+  const isInterview = nextAction.type === 'interview';
+  const isDeadlineAction = nextAction.type === 'assessment' || nextAction.type === 'assignment';
+
+  return {
+    id: existingEvent?.id ?? nextAction.sourceEventId ?? createJobId(),
+    jobId,
+    type: eventType,
+    title: nextAction.title,
+    roundLabel: isInterview ? nextAction.title : existingEvent?.roundLabel,
+    status: isInterview ? (nextAction.dueAt ? 'scheduled' : 'pending') : isDeadlineAction ? 'pending' : 'scheduled',
+    scheduledAt: isInterview ? nextAction.dueAt : existingEvent?.scheduledAt,
+    deadlineAt: isDeadlineAction ? nextAction.dueAt : existingEvent?.deadlineAt ?? (!isInterview ? nextAction.dueAt : undefined),
+    completedAt: undefined,
+    quickNote: existingEvent?.quickNote,
+    isInterviewLike: existingEvent?.isInterviewLike,
+    createdAt: existingEvent?.createdAt ?? timestamp,
+    updatedAt: timestamp,
+  };
+}
+
+function getProcessEventTypeFromNextAction(nextAction: NextAction): ApplicationProcessEvent['type'] {
+  if (nextAction.type === 'interview') {
+    return 'interview';
+  }
+
+  if (nextAction.type === 'assessment') {
+    return 'assessment';
+  }
+
+  if (nextAction.type === 'assignment') {
+    return 'assignment';
+  }
+
+  return 'custom';
 }

@@ -9,12 +9,14 @@ type JobDescriptionTabsProps = {
 
 export function JobDescriptionTabs({ job }: JobDescriptionTabsProps) {
   const [activeTab, setActiveTab] = useState<DescriptionTab>('original');
-  const content = activeTab === 'original' ? job.descriptionOriginal : job.descriptionSummary;
+  const originalContent = job.originalJd ?? job.descriptionOriginal;
+  const summaryContent = job.aiSummary ?? job.descriptionSummary;
+  const content = activeTab === 'original' ? originalContent : summaryContent;
 
   return (
     <section className="border-t border-slate-200 pt-6">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Job Description</h3>
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">岗位描述</h3>
         <div className="flex rounded-md border border-slate-200 bg-slate-50 p-1">
           <button
             type="button"
@@ -23,7 +25,7 @@ export function JobDescriptionTabs({ job }: JobDescriptionTabsProps) {
               activeTab === 'original' ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-500'
             }`}
           >
-            Original
+            原始 JD
           </button>
           <button
             type="button"
@@ -32,11 +34,11 @@ export function JobDescriptionTabs({ job }: JobDescriptionTabsProps) {
               activeTab === 'summary' ? 'bg-white text-slate-950 shadow-sm' : 'text-slate-500'
             }`}
           >
-            AI Summary
+            AI 摘要
           </button>
         </div>
       </div>
-      <p className="mt-4 rounded-md border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-700">
+      <p className="mt-4 whitespace-pre-wrap rounded-md border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-700">
         {content}
       </p>
     </section>

@@ -31,6 +31,10 @@ export function getDisplayLifecycleStatus(
 }
 
 export function matchesJobFilter(job: Job, filter: JobStatusFilter, now: Date): boolean {
+  if (job.deletedAt) {
+    return false;
+  }
+
   if (filter === 'all') {
     return true;
   }

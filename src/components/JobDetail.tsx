@@ -1,16 +1,38 @@
-import type { Job } from '../types/job';
+import type { ApplicationProcessEvent, Job, NextAction } from '../types/job';
 import { formatDateTime } from '../utils/date';
 import { getDaysSinceLastActivity, getDisplayLifecycleStatus } from '../utils/jobStatus';
+import { getActiveNextAction } from '../utils/nextAction';
 import { JobDescriptionTabs } from './JobDescriptionTabs';
+import { NextActionPanel } from './NextActionPanel';
 import { Timeline } from './Timeline';
 
 type JobDetailProps = {
   job: Job;
   now: Date;
+  onDeleteJob: () => void;
+  onEditJob: () => void;
+  onCompleteNextAction: () => void;
+  onDeleteNextAction: () => void;
+  onDeleteProcessEvent: (eventId: string) => void;
+  onSaveProcessEvent: (processEvent: ApplicationProcessEvent) => void;
+  onSaveProcessQuickNote: (eventId: string, quickNote: string | undefined) => void;
+  onSaveNextAction: (nextAction: NextAction) => void;
 };
 
-export function JobDetail({ job, now }: JobDetailProps) {
+export function JobDetail({
+  job,
+  now,
+  onCompleteNextAction,
+  onDeleteJob,
+  onDeleteNextAction,
+  onDeleteProcessEvent,
+  onEditJob,
+  onSaveNextAction,
+  onSaveProcessEvent,
+  onSaveProcessQuickNote,
+}: JobDetailProps) {
   const displayStatus = getDisplayLifecycleStatus(job, now);
+  const nextAction = getActiveNextAction(job);
 
   return (
     <main className="min-h-[calc(100vh-96px)] rounded-md border border-slate-200 bg-white p-6 shadow-panel">
@@ -22,43 +44,106 @@ export function JobDetail({ job, now }: JobDetailProps) {
             <p className="mt-2 text-slate-600">{job.location}</p>
           </div>
           <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-3 text-right">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Status</p>
-            <p className="mt-1 font-semibold text-slate-950">{displayStatus}</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">状态</p>
+            <p className="mt-1 font-semibold text-slate-950">{getChineseDisplayStatus(displayStatus)}</p>
           </div>
+        </div>
+        <div className="mt-5 flex justify-end">
+          <button
+            className="rounded-md border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+            type="button"
+            onClick={onEditJob}
+          >
+            编辑岗位
+          </button>
         </div>
       </section>
 
       <section className="mt-8 border-t border-slate-200 pt-6">
-        <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Overview</h3>
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">概览</h3>
         <div className="mt-4 grid grid-cols-2 gap-3">
-          <InfoItem label="Last activity" value={formatDateTime(job.lastActivityAt)} />
-          <InfoItem label="Current stage" value={job.currentStage} />
-          <InfoItem label="Days without progress" value={`${getDaysSinceLastActivity(job, now)} days`} />
-          <InfoItem label="Next action" value={job.nextAction} />
-          <InfoItem label="Salary range" value={job.salaryRange ?? 'Not listed'} />
-          <InfoItem label="Source" value={job.source ?? 'Not tracked'} />
-          <InfoItem label="Contact" value={job.contact ?? 'Not tracked'} />
+          <InfoItem label="最近进展" value={formatDateTime(job.lastActivityAt)} />
+          <InfoItem label="当前阶段" value={job.currentStage} />
+          <InfoItem label="未推进天数" value={`${getDaysSinceLastActivity(job, now)} 天`} />
+          <InfoItem label="薪水范围" value={job.salaryRange ?? '未填写'} />
+          <InfoItem href={job.sourceUrl} label="岗位链接" value={job.sourceUrl ?? '未填写'} />
         </div>
       </section>
 
+      <NextActionPanel
+        nextAction={nextAction}
+        now={now}
+        onComplete={onCompleteNextAction}
+        onDelete={onDeleteNextAction}
+        onSave={onSaveNextAction}
+      />
+
       <div className="mt-8 space-y-8">
         <JobDescriptionTabs job={job} />
-        <Timeline events={job.timeline} />
+        <Timeline
+          events={job.timeline}
+          jobId={job.id}
+          onDeleteProcessEvent={onDeleteProcessEvent}
+          onSaveProcessEvent={onSaveProcessEvent}
+          onSaveProcessQuickNote={onSaveProcessQuickNote}
+        />
       </div>
+
+      <section className="mt-8 border-t border-slate-200 pt-6">
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">危险操作</h3>
+        <div className="mt-4 rounded-md border border-rose-100 bg-rose-50/40 p-4">
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-semibold text-slate-900">删除岗位</p>
+              <p className="mt-1 text-sm text-slate-600">从当前列表中移除这个岗位和它的进展记录。</p>
+            </div>
+            <button
+              className="shrink-0 rounded-md border border-rose-200 px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-100"
+              type="button"
+              onClick={onDeleteJob}
+            >
+              删除岗位
+            </button>
+          </div>
+        </div>
+      </section>
     </main>
   );
 }
 
 type InfoItemProps = {
+  href?: string;
   label: string;
   value: string;
 };
 
-function InfoItem({ label, value }: InfoItemProps) {
+function InfoItem({ href, label, value }: InfoItemProps) {
   return (
     <div className="rounded-md border border-slate-200 bg-slate-50 p-4">
       <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="mt-1 text-sm font-medium leading-6 text-slate-900">{value}</p>
+      {href ? (
+        <a className="mt-1 block truncate text-sm font-medium leading-6 text-slate-900 underline-offset-2 hover:underline" href={href} rel="noreferrer" target="_blank">
+          {value}
+        </a>
+      ) : (
+        <p className="mt-1 text-sm font-medium leading-6 text-slate-900">{value}</p>
+      )}
     </div>
   );
+}
+
+function getChineseDisplayStatus(status: string): string {
+  if (status === 'Rejected') {
+    return '已拒绝';
+  }
+
+  if (status === 'Inactive') {
+    return '停滞';
+  }
+
+  if (status === 'Active') {
+    return '进行中';
+  }
+
+  return status;
 }

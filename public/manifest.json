@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "求职岗位管理",
+  "version": "0.1.0",
+  "description": "在本地记录和管理求职岗位，支持从当前网页捕捉岗位草稿。",
+  "action": {
+    "default_title": "记录岗位",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "assets/background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["assets/content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": ["storage", "activeTab", "scripting", "tabs"],
+  "host_permissions": ["http://*/*", "https://*/*", "https://api.deepseek.com/*"]
+}

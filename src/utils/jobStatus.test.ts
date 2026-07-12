@@ -12,13 +12,13 @@ const now = new Date('2026-07-11T12:00:00Z');
 function makeJob(overrides: Partial<Job>): Job {
   return {
     id: 'test-job',
+    sourceType: 'manual',
     company: 'Test Company',
     jobTitle: 'Product Designer',
     location: 'Remote',
     lifecycleStatus: 'active',
     currentStage: 'Applied',
     lastActivityAt: '2026-07-01T12:00:00Z',
-    nextAction: 'Follow up',
     descriptionOriginal: 'Original description',
     descriptionSummary: 'Summary',
     timeline: [],

@@ -1,7 +1,7 @@
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export function formatDateTime(value: string): string {
-  return new Intl.DateTimeFormat('en', {
+  return new Intl.DateTimeFormat('zh-CN', {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
@@ -10,7 +10,7 @@ export function formatDateTime(value: string): string {
 }
 
 export function formatDate(value: string): string {
-  return new Intl.DateTimeFormat('en', {
+  return new Intl.DateTimeFormat('zh-CN', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',

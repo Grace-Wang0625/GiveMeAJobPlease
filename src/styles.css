@@ -16,6 +16,17 @@ body {
   min-width: 1024px;
 }
 
+body.popup-body {
+  width: 360px;
+  min-width: 0;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+body.popup-body #popup-root {
+  width: 360px;
+}
+
 button {
   font: inherit;
 }
