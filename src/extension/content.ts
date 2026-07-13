@@ -1,4 +1,5 @@
 import { captureJobDraft, capturePageContent, detectJobPage } from '../shared/capture/jobPage';
+import { extractEmailPage } from '../shared/email/extractEmailPage';
 import type { ExtensionMessage, ExtensionResponse } from '../shared/messaging';
 
 declare const chrome: {
@@ -29,6 +30,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message.type === 'CAPTURE_PAGE_CONTENT') {
     sendResponse({ ok: true, pageContent: capturePageContent(document) });
+    return;
+  }
+
+  if (message.type === 'EXTRACT_CURRENT_EMAIL') {
+    sendResponse({ ok: true, emailPage: extractEmailPage(document) });
     return;
   }
 });

@@ -4,7 +4,7 @@ export type JobLifecycleStatus = 'active' | 'offer' | 'rejected';
 
 export type DisplayLifecycleStatus = 'Active' | 'Offer' | 'Rejected' | 'Inactive';
 
-export type JobDraftSource = 'manual' | 'web_capture';
+export type JobDraftSource = 'manual' | 'web_capture' | 'email_page';
 
 export type JobStage = string;
 
@@ -50,6 +50,10 @@ export type ApplicationProcessEvent = {
   scheduledAt?: string;
   completedAt?: string;
   deadlineAt?: string;
+  rawDeadlineText?: string;
+  actionUrl?: string;
+  meetingUrl?: string;
+  sourceEmailId?: string;
   quickNote?: string;
   isInterviewLike?: boolean;
   createdAt: string;

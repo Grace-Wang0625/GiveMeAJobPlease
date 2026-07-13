@@ -50,6 +50,7 @@ export function createJobFromDraft(draft: JobDraft): Job {
         type: 'application_submitted',
         title: '已投递',
         status: 'completed',
+        occurredAt: timestamp,
         completedAt: timestamp,
         createdAt: timestamp,
         updatedAt: timestamp,

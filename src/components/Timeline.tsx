@@ -3,7 +3,7 @@ import type { ApplicationProcessEvent, ApplicationProcessEventStatus, Applicatio
 import {
   getProcessEventDisplayTitle,
   getProcessEventStatusLabel,
-  getProcessEventTimeLabel,
+  getProcessEventTimeLabels,
   processEventTypeLabels,
   sortProcessEvents,
 } from '../utils/processEvents';
@@ -21,6 +21,7 @@ type EventFormState = {
   title: string;
   roundLabel: string;
   status: '' | ApplicationProcessEventStatus;
+  occurredAt: string;
   scheduledAt: string;
   completedAt: string;
   deadlineAt: string;
@@ -122,7 +123,7 @@ type ProcessEventItemProps = {
 function ProcessEventItem({ event, onDelete, onEdit, onSaveQuickNote }: ProcessEventItemProps) {
   const [isEditingQuickNote, setIsEditingQuickNote] = useState(false);
   const title = getProcessEventDisplayTitle(event);
-  const timeLabel = getProcessEventTimeLabel(event);
+  const timeLabels = getProcessEventTimeLabels(event);
   const statusLabel = getProcessEventStatusLabel(event);
 
   return (
@@ -135,9 +136,35 @@ function ProcessEventItem({ event, onDelete, onEdit, onSaveQuickNote }: ProcessE
               <p className="font-medium text-slate-900">{title}</p>
             </div>
             <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-slate-500">
-              {timeLabel ? <span>{timeLabel}</span> : null}
+              {timeLabels.map((timeLabel) => (
+                <span key={timeLabel}>{timeLabel}</span>
+              ))}
               {statusLabel ? <span>状态：{statusLabel}</span> : null}
             </div>
+            {event.actionUrl || event.meetingUrl ? (
+              <div className="mt-2 flex flex-wrap gap-2 text-sm">
+                {event.actionUrl ? (
+                  <a
+                    className="font-semibold text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-slate-950"
+                    href={event.actionUrl}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    操作链接
+                  </a>
+                ) : null}
+                {event.meetingUrl ? (
+                  <a
+                    className="font-semibold text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-slate-950"
+                    href={event.meetingUrl}
+                    rel="noreferrer"
+                    target="_blank"
+                  >
+                    会议链接
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
             {event.quickNote ? <p className="mt-2 line-clamp-1 text-sm leading-6 text-slate-600">{event.quickNote}</p> : null}
           </div>
           <div className="flex shrink-0 gap-2">
@@ -256,7 +283,8 @@ type ProcessEventFormProps = {
 function ProcessEventForm({ event, jobId, onCancel, onSave }: ProcessEventFormProps) {
   const [form, setForm] = useState<EventFormState>(() => toFormState(event));
   const shouldShowRoundLabel = form.type === 'interview' || form.type === 'hr_interview';
-  const shouldShowDeadline = form.type === 'assessment' || form.type === 'assignment';
+  const shouldShowDeadline = form.type === 'assessment' || form.type === 'assignment' || form.type === 'offer';
+  const shouldShowScheduled = shouldShowRoundLabel || (!shouldShowDeadline && form.status !== 'completed');
 
   function handleTypeChange(type: ApplicationProcessEventType) {
     setForm((current) => {
@@ -289,6 +317,7 @@ function ProcessEventForm({ event, jobId, onCancel, onSave }: ProcessEventFormPr
       title: form.title.trim(),
       roundLabel: form.roundLabel.trim() || undefined,
       status: form.status || undefined,
+      occurredAt: form.occurredAt ? new Date(form.occurredAt).toISOString() : undefined,
       scheduledAt: form.scheduledAt ? new Date(form.scheduledAt).toISOString() : undefined,
       completedAt: form.completedAt ? new Date(form.completedAt).toISOString() : undefined,
       deadlineAt: form.deadlineAt ? new Date(form.deadlineAt).toISOString() : undefined,
@@ -351,9 +380,14 @@ function ProcessEventForm({ event, jobId, onCancel, onSave }: ProcessEventFormPr
             ))}
           </select>
         </label>
-        {(form.status === 'scheduled' || !shouldShowDeadline) && form.status !== 'completed' ? (
+        <DateTimeField
+          label={getOccurredAtFieldLabel(form.type)}
+          value={form.occurredAt}
+          onChange={(value) => setForm((current) => ({ ...current, occurredAt: value }))}
+        />
+        {shouldShowScheduled ? (
           <DateTimeField
-            label="安排时间"
+            label={shouldShowRoundLabel ? '面试时间' : '安排时间'}
             value={form.scheduledAt}
             onChange={(value) => setForm((current) => ({ ...current, scheduledAt: value }))}
           />
@@ -409,6 +443,7 @@ function toFormState(event: ApplicationProcessEvent | null): EventFormState {
     title: event?.title ?? getDefaultProcessTitle('interview'),
     roundLabel: event?.roundLabel ?? '',
     status: event?.status ?? '',
+    occurredAt: event?.occurredAt ? toDateTimeLocalValue(event.occurredAt) : event ? '' : toDateTimeLocalValue(new Date().toISOString()),
     scheduledAt: event?.scheduledAt ? toDateTimeLocalValue(event.scheduledAt) : '',
     completedAt: event?.completedAt ? toDateTimeLocalValue(event.completedAt) : '',
     deadlineAt: event?.deadlineAt ? toDateTimeLocalValue(event.deadlineAt) : '',
@@ -418,6 +453,26 @@ function toFormState(event: ApplicationProcessEvent | null): EventFormState {
 
 function getDefaultProcessTitle(type: ApplicationProcessEventType): string {
   return processEventTypeLabels[type];
+}
+
+function getOccurredAtFieldLabel(type: ApplicationProcessEventType): string {
+  if (type === 'assessment') {
+    return '收到 OA 时间';
+  }
+
+  if (type === 'interview' || type === 'hr_interview' || type === 'phone_screen') {
+    return '收到安排时间';
+  }
+
+  if (type === 'offer') {
+    return '收到 Offer 时间';
+  }
+
+  if (type === 'rejected') {
+    return '收到拒信时间';
+  }
+
+  return '发生时间';
 }
 
 function toDateTimeLocalValue(value: string): string {

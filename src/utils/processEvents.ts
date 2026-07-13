@@ -22,8 +22,8 @@ export const processEventTypeLabels: Record<ApplicationProcessEventType, string>
 
 export function sortProcessEvents(events: ApplicationProcessEvent[]): ApplicationProcessEvent[] {
   return [...events].sort((a, b) => {
-    const aTime = getBusinessTime(a);
-    const bTime = getBusinessTime(b);
+    const aTime = getProcessEventSortTime(a);
+    const bTime = getProcessEventSortTime(b);
 
     if (aTime !== bTime) {
       return aTime - bTime;
@@ -34,7 +34,7 @@ export function sortProcessEvents(events: ApplicationProcessEvent[]): Applicatio
 }
 
 export function deriveCurrentStage(events: ApplicationProcessEvent[]): string {
-  const latestEvent = [...events].sort((a, b) => getBusinessTime(b) - getBusinessTime(a))[0];
+  const latestEvent = getLatestActivityEvent(events);
 
   if (!latestEvent) {
     return '已保存';
@@ -72,7 +72,7 @@ export function deriveCurrentStage(events: ApplicationProcessEvent[]): string {
 }
 
 export function deriveLifecycleStatusFromEvents(events: ApplicationProcessEvent[], fallback: JobLifecycleStatus): JobLifecycleStatus {
-  const latestEvent = [...events].sort((a, b) => getBusinessTime(b) - getBusinessTime(a))[0];
+  const latestEvent = getLatestActivityEvent(events);
 
   if (latestEvent?.type === 'offer') {
     return 'offer';
@@ -94,9 +94,9 @@ export function deriveLifecycleStatusFromEvents(events: ApplicationProcessEvent[
 }
 
 export function deriveLastActivityAt(events: ApplicationProcessEvent[], fallback: string): string {
-  const latestEvent = [...events].sort((a, b) => getBusinessTime(b) - getBusinessTime(a))[0];
+  const latestEvent = getLatestActivityEvent(events);
 
-  return latestEvent ? new Date(getBusinessTime(latestEvent)).toISOString() : fallback;
+  return latestEvent ? new Date(getActivityTime(latestEvent)!).toISOString() : fallback;
 }
 
 export function isInterviewProcessEvent(event: Pick<ApplicationProcessEvent, 'type' | 'isInterviewLike'>): boolean {
@@ -110,7 +110,7 @@ export function createNextActionFromProcessEvent(event: ApplicationProcessEvent)
 
   const dueAt = getActionDueAt(event);
 
-  if (isInterviewProcessEvent(event) && (event.status === 'pending' || event.status === 'scheduled')) {
+  if (isInterviewProcessEvent(event) && event.status === 'scheduled' && event.scheduledAt) {
     return {
       id: `next-${event.id}`,
       title: getProcessEventDisplayTitle(event),
@@ -134,7 +134,7 @@ export function createNextActionFromProcessEvent(event: ApplicationProcessEvent)
     return undefined;
   }
 
-  if (event.type === 'assessment' || event.type === 'assignment') {
+  if ((event.type === 'assessment' || event.type === 'assignment' || event.type === 'offer') && event.deadlineAt) {
     return {
       id: `next-${event.id}`,
       title: getProcessEventDisplayTitle(event),
@@ -168,19 +168,29 @@ export function getProcessEventDisplayTitle(event: ApplicationProcessEvent): str
 }
 
 export function getProcessEventTimeLabel(event: ApplicationProcessEvent): string | undefined {
-  if (event.scheduledAt) {
-    return `安排：${formatProcessDateTime(event.scheduledAt)}`;
+  return getProcessEventTimeLabels(event).join(' · ') || undefined;
+}
+
+export function getProcessEventTimeLabels(event: ApplicationProcessEvent): string[] {
+  const labels: string[] = [];
+
+  if (event.occurredAt) {
+    labels.push(`${getOccurredAtLabel(event)}：${formatProcessDateTime(event.occurredAt)}`);
   }
 
-  if (event.deadlineAt) {
-    return `截止：${formatProcessDateTime(event.deadlineAt)}`;
+  if (event.scheduledAt) {
+    labels.push(`${isInterviewProcessEvent(event) ? '面试时间' : '安排'}：${formatProcessDateTime(event.scheduledAt)}`);
   }
 
   if (event.completedAt) {
-    return formatProcessDateTime(event.completedAt);
+    labels.push(`完成：${formatProcessDateTime(event.completedAt)}`);
   }
 
-  return undefined;
+  if (event.deadlineAt) {
+    labels.push(`${event.status === 'completed' ? '原截止' : '截止'}：${formatProcessDateTime(event.deadlineAt)}`);
+  }
+
+  return labels;
 }
 
 export function getProcessEventStatusLabel(event: ApplicationProcessEvent): string | undefined {
@@ -264,7 +274,7 @@ export function mapLegacyEventType(type: string, title: string): ApplicationProc
   return undefined;
 }
 
-export function applyProcessDerivedFields(job: Job, fallbackLastActivityAt = job.lastActivityAt): Job {
+export function applyProcessDerivedFields(job: Job, fallbackLastActivityAt = job.createdAt ?? job.lastActivityAt): Job {
   const timeline = sortProcessEvents(job.timeline);
 
   return {
@@ -277,10 +287,42 @@ export function applyProcessDerivedFields(job: Job, fallbackLastActivityAt = job
   };
 }
 
-function getBusinessTime(event: ApplicationProcessEvent): number {
-  const value = event.completedAt ?? event.scheduledAt ?? event.deadlineAt ?? event.occurredAt ?? event.createdAt;
+export function getActivityTime(event: Pick<ApplicationProcessEvent, 'completedAt' | 'occurredAt'>): number | undefined {
+  const value = event.completedAt ?? event.occurredAt;
 
-  return new Date(value).getTime();
+  if (!value) {
+    return undefined;
+  }
+
+  const time = new Date(value).getTime();
+  return Number.isNaN(time) ? undefined : time;
+}
+
+function getLatestActivityEvent(events: ApplicationProcessEvent[]): ApplicationProcessEvent | undefined {
+  return events
+    .map((event) => ({ event, time: getActivityTime(event) }))
+    .filter((entry): entry is { event: ApplicationProcessEvent; time: number } => entry.time !== undefined)
+    .sort((a, b) => b.time - a.time)[0]?.event;
+}
+
+function getProcessEventSortTime(event: ApplicationProcessEvent): number {
+  const value =
+    getActivityTime(event) ??
+    getValidTime(event.scheduledAt) ??
+    getValidTime(event.deadlineAt) ??
+    getValidTime(event.createdAt) ??
+    0;
+
+  return value;
+}
+
+function getValidTime(value: string | undefined): number | undefined {
+  if (!value) {
+    return undefined;
+  }
+
+  const time = new Date(value).getTime();
+  return Number.isNaN(time) ? undefined : time;
 }
 
 function getActionDueAt(event: ApplicationProcessEvent): string | undefined {
@@ -288,7 +330,11 @@ function getActionDueAt(event: ApplicationProcessEvent): string | undefined {
     return event.scheduledAt;
   }
 
-  if (event.type === 'assessment' || event.type === 'assignment' || event.type === 'custom') {
+  if (event.type === 'assessment' || event.type === 'assignment' || event.type === 'offer') {
+    return event.deadlineAt;
+  }
+
+  if (event.type === 'custom') {
     return event.deadlineAt ?? event.scheduledAt;
   }
 
@@ -308,7 +354,31 @@ function getNextActionType(event: ApplicationProcessEvent): NextActionType {
     return 'interview';
   }
 
+  if (event.type === 'offer') {
+    return 'offer_response';
+  }
+
   return 'other';
+}
+
+function getOccurredAtLabel(event: ApplicationProcessEvent): string {
+  if (event.type === 'assessment') {
+    return '收到';
+  }
+
+  if (isInterviewProcessEvent(event)) {
+    return '收到安排';
+  }
+
+  if (event.type === 'offer') {
+    return '收到 Offer';
+  }
+
+  if (event.type === 'rejected') {
+    return '收到拒信';
+  }
+
+  return '发生';
 }
 
 function formatProcessDateTime(value: string): string {

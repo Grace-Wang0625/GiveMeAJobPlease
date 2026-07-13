@@ -30,7 +30,8 @@ export function Popup() {
   const [apiKey, setApiKey] = useState('');
   const [isApiKeySaved, setIsApiKeySaved] = useState(false);
   const [isCapturing, setIsCapturing] = useState(false);
-  const [isAiCapturing, setIsAiCapturing] = useState(false);
+  const [isJobParsing, setIsJobParsing] = useState(false);
+  const [isEmailParsing, setIsEmailParsing] = useState(false);
 
   useEffect(() => {
     void detectCurrentTab();
@@ -69,8 +70,8 @@ export function Popup() {
     try {
       const tab = activeTab ?? (await getActiveTab());
 
-      if (!tab?.id || !isSupportedPage(tab.url)) {
-        await saveCaptureDraft(createFallbackWebDraft(tab?.url));
+      if (!tab?.id || !isSupportedPage(tab.url) || !detection?.isLikelyJobPage) {
+        await saveCaptureDraft(createManualDraft());
         await openDashboard();
         return;
       }
@@ -90,72 +91,68 @@ export function Popup() {
     }
   }
 
-  async function captureCurrentPageWithAi() {
-    setIsAiCapturing(true);
-    setError('');
+  async function parseCurrentEmail() {
+    setIsEmailParsing(true);
+    setError('正在识别邮件，通常需要 10-30 秒，请先不要关闭弹窗。');
 
     try {
-      const trimmedKey = apiKey.trim();
-      if (!trimmedKey) {
-        setError('请先保存 DeepSeek API Key。');
-        return;
-      }
-
-      await saveDeepSeekApiKey(trimmedKey);
-      setIsApiKeySaved(true);
-
       const tab = activeTab ?? (await getActiveTab());
       if (!tab?.id || !isSupportedPage(tab.url)) {
-        setError('当前页面不支持网页识别，你仍可以手动新增岗位。');
+        setError('当前页面不支持邮件识别，请打开一封邮件后再试。');
         return;
       }
 
-      const response = await chrome.runtime.sendMessage({ type: 'CAPTURE_WITH_DEEPSEEK', tabId: tab.id });
+      const response = await chrome.runtime.sendMessage({ type: 'PARSE_CURRENT_EMAIL', tabId: tab.id });
       if (!response.ok) {
         setError(response.error);
         return;
       }
 
-      setError('DeepSeek 已在后台识别，完成后会打开确认表单。');
+      setError('已识别当前邮件，请在岗位管理里确认后再加入流程。');
+      await openDashboard();
     } catch (captureError) {
-      setError(captureError instanceof Error ? captureError.message : 'DeepSeek 识别失败，请稍后重试。');
+      setError(captureError instanceof Error ? captureError.message : '邮件识别失败，请稍后重试。');
     } finally {
-      setIsAiCapturing(false);
+      setIsEmailParsing(false);
+    }
+  }
+
+  async function parseCurrentJob() {
+    setIsJobParsing(true);
+    setError('正在识别岗位，通常需要 10-30 秒，请先不要关闭弹窗。');
+
+    try {
+      const tab = activeTab ?? (await getActiveTab());
+      if (!tab?.id || !isSupportedPage(tab.url)) {
+        setError('当前页面不支持岗位识别，请打开招聘详情页后再试。');
+        return;
+      }
+
+      const response = await chrome.runtime.sendMessage({ type: 'PARSE_CURRENT_JOB', tabId: tab.id });
+      if (!response.ok) {
+        setError(response.error);
+        return;
+      }
+
+      setError('已识别当前岗位，请在岗位管理里确认后保存。');
+      await openDashboard();
+    } catch (captureError) {
+      setError(captureError instanceof Error ? captureError.message : '岗位识别失败，请稍后重试。');
+    } finally {
+      setIsJobParsing(false);
     }
   }
 
   async function handleSaveApiKey() {
     await saveDeepSeekApiKey(apiKey);
-    setIsApiKeySaved(Boolean(apiKey.trim()));
-    setError(apiKey.trim() ? 'DeepSeek API Key 已保存到本地浏览器。' : 'DeepSeek API Key 已清除。');
-  }
-
-  async function openManualCreate() {
-    await saveCaptureDraft({
-      sourceType: 'manual',
-      company: '',
-      jobTitle: '',
-      location: '',
-      salaryRange: '',
-      sourceUrl: '',
-      sourceName: '',
-      resumeName: '',
-      originalJd: '',
-    });
-    await openDashboard();
+    const hasKey = Boolean(apiKey.trim());
+    setIsApiKeySaved(hasKey);
+    setError(hasKey ? 'DeepSeek API Key 已保存到本地浏览器，可随时覆盖更新。' : 'DeepSeek API Key 已清除。');
   }
 
   return (
     <main className="w-full bg-white p-4 text-slate-900">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">求职岗位管理</p>
-        <h1 className="mt-1 text-lg font-semibold">记录当前岗位</h1>
-        {error ? <p className="mt-2 text-xs leading-5 text-slate-500">{error}</p> : null}
-      </div>
-
-      {detection?.isLikelyJobPage ? <Preview detection={detection} /> : null}
-
-      <section className="mt-3 rounded-md border border-slate-200 bg-white p-3">
+      <section className="rounded-md border border-slate-200 bg-white p-3">
         <label className="block">
           <span className="text-xs font-semibold text-slate-600">DeepSeek API Key（只保存在本地）</span>
           <input
@@ -170,43 +167,44 @@ export function Popup() {
           />
         </label>
         <div className="mt-2 flex items-center justify-between gap-2">
-          <span className="text-xs text-slate-500">{isApiKeySaved ? '已保存' : '未保存'}</span>
+          <span className="text-xs text-slate-500">{isApiKeySaved ? '已保存' : apiKey.trim() ? '未保存修改' : '未保存'}</span>
           <button
             className="rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             type="button"
             onClick={handleSaveApiKey}
           >
-            保存 Key
+            {isApiKeySaved ? '更新 Key' : '保存 Key'}
           </button>
         </div>
       </section>
 
+      {error ? <p className="mt-3 text-xs leading-5 text-slate-500">{error}</p> : null}
+
       <div className="mt-4 grid gap-2">
         <button
-          className="rounded-md bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
-          disabled={isAiCapturing}
+          className="rounded-md bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+          disabled={isJobParsing || isEmailParsing}
           type="button"
-          onClick={captureCurrentPageWithAi}
+          onClick={parseCurrentJob}
         >
-          {isAiCapturing ? 'DeepSeek 识别中...' : '用 DeepSeek 识别并记录'}
+          {isJobParsing ? '岗位识别中...' : '识别岗位'}
         </button>
         <button
-          className="rounded-md bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+          className="rounded-md bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+          disabled={isEmailParsing || isJobParsing}
+          type="button"
+          onClick={parseCurrentEmail}
+        >
+          {isEmailParsing ? '邮件识别中...' : '识别当前邮件'}
+        </button>
+        <button
+          className="rounded-md border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
           disabled={isCapturing}
           type="button"
           onClick={captureCurrentPage}
         >
-          记录当前页面
+          本地新增岗位
         </button>
-        {!detection?.isLikelyJobPage ? (
-          <button
-            className="rounded-md border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-            type="button"
-            onClick={openManualCreate}
-          >
-            手动新增岗位
-          </button>
-        ) : null}
         <button
           className="rounded-md border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           type="button"
@@ -215,30 +213,8 @@ export function Popup() {
           打开岗位管理
         </button>
       </div>
+
     </main>
-  );
-}
-
-function Preview({ detection }: { detection: JobPageDetection }) {
-  const rows = [
-    ['公司', detection.preview?.company],
-    ['岗位', detection.preview?.jobTitle],
-    ['地点', detection.preview?.location],
-  ].filter((row): row is [string, string] => Boolean(row[1]));
-
-  if (!rows.length) {
-    return null;
-  }
-
-  return (
-    <dl className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-xs">
-      {rows.map(([label, value]) => (
-        <div className="flex gap-2" key={label}>
-          <dt className="shrink-0 text-slate-400">{label}</dt>
-          <dd className="truncate font-medium text-slate-800">{value}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }
 
@@ -280,6 +256,20 @@ function createFallbackWebDraft(url?: string): JobDraft {
     location: '',
     salaryRange: '',
     sourceUrl: url && isSupportedPage(url) ? url : '',
+    sourceName: '',
+    resumeName: '',
+    originalJd: '',
+  };
+}
+
+function createManualDraft(): JobDraft {
+  return {
+    sourceType: 'manual',
+    company: '',
+    jobTitle: '',
+    location: '',
+    salaryRange: '',
+    sourceUrl: '',
     sourceName: '',
     resumeName: '',
     originalJd: '',

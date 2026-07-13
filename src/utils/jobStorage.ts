@@ -8,6 +8,7 @@ import type {
   NextAction,
   NextActionType,
 } from '../types/job';
+import type { EmailParseDebugRecord, PendingEmailDraft, PendingRecruitmentImport } from '../types/recruitmentEmail';
 import {
   applyProcessDerivedFields,
   isProcessEventType,
@@ -17,6 +18,9 @@ import {
 
 export const JOB_STORAGE_KEY = 'job-tracker.jobs.v1';
 export const CAPTURE_DRAFT_STORAGE_KEY = 'job-tracker.captureDraft.v1';
+export const PENDING_RECRUITMENT_IMPORT_STORAGE_KEY = 'job-tracker.pendingRecruitmentImport.v1';
+export const PENDING_EMAIL_DRAFTS_STORAGE_KEY = 'job-tracker.pendingEmailDrafts.v1';
+export const EMAIL_PARSE_DEBUG_STORAGE_KEY = 'job-tracker.lastEmailParseDebug.v1';
 const LEGACY_JOB_STORAGE_KEYS = ['job-tracker.jobs'];
 
 type ChromeStorageArea = {
@@ -120,6 +124,98 @@ export async function loadCaptureDraft(): Promise<JobDraft | null> {
   }
 }
 
+export async function savePendingRecruitmentImport(draft: PendingRecruitmentImport): Promise<void> {
+  const chromeStorage = getChromeStorage();
+
+  if (chromeStorage) {
+    await chromeStorage.set({ [PENDING_RECRUITMENT_IMPORT_STORAGE_KEY]: draft });
+    return;
+  }
+
+  window.localStorage.setItem(PENDING_RECRUITMENT_IMPORT_STORAGE_KEY, JSON.stringify(draft));
+}
+
+export async function loadPendingRecruitmentImport(): Promise<PendingRecruitmentImport | null> {
+  const chromeStorage = getChromeStorage();
+
+  if (chromeStorage) {
+    const stored = await chromeStorage.get(PENDING_RECRUITMENT_IMPORT_STORAGE_KEY);
+    await chromeStorage.remove(PENDING_RECRUITMENT_IMPORT_STORAGE_KEY);
+    return normalizePendingRecruitmentImport(stored[PENDING_RECRUITMENT_IMPORT_STORAGE_KEY]);
+  }
+
+  const value = window.localStorage.getItem(PENDING_RECRUITMENT_IMPORT_STORAGE_KEY);
+  window.localStorage.removeItem(PENDING_RECRUITMENT_IMPORT_STORAGE_KEY);
+
+  if (!value) {
+    return null;
+  }
+
+  try {
+    return normalizePendingRecruitmentImport(JSON.parse(value));
+  } catch {
+    return null;
+  }
+}
+
+export async function addPendingEmailDraft(draft: PendingEmailDraft): Promise<void> {
+  const chromeStorage = getChromeStorage();
+  const currentDrafts = await loadPendingEmailDrafts();
+  const nextDrafts = [draft, ...currentDrafts].slice(0, 20);
+
+  if (chromeStorage) {
+    await chromeStorage.set({ [PENDING_EMAIL_DRAFTS_STORAGE_KEY]: nextDrafts });
+    return;
+  }
+
+  window.localStorage.setItem(PENDING_EMAIL_DRAFTS_STORAGE_KEY, JSON.stringify(nextDrafts));
+}
+
+export async function saveEmailParseDebugRecord(record: EmailParseDebugRecord): Promise<void> {
+  const chromeStorage = getChromeStorage();
+
+  if (chromeStorage) {
+    await chromeStorage.set({ [EMAIL_PARSE_DEBUG_STORAGE_KEY]: record });
+    return;
+  }
+
+  window.localStorage.setItem(EMAIL_PARSE_DEBUG_STORAGE_KEY, JSON.stringify(record));
+}
+
+export async function loadEmailParseDebugRecord(): Promise<EmailParseDebugRecord | null> {
+  const chromeStorage = getChromeStorage();
+  const value = chromeStorage
+    ? (await chromeStorage.get(EMAIL_PARSE_DEBUG_STORAGE_KEY))[EMAIL_PARSE_DEBUG_STORAGE_KEY]
+    : window.localStorage.getItem(EMAIL_PARSE_DEBUG_STORAGE_KEY);
+
+  if (typeof value === 'string') {
+    try {
+      return normalizeEmailParseDebugRecord(JSON.parse(value));
+    } catch {
+      return null;
+    }
+  }
+
+  return normalizeEmailParseDebugRecord(value);
+}
+
+export async function loadPendingEmailDrafts(): Promise<PendingEmailDraft[]> {
+  const chromeStorage = getChromeStorage();
+  const value = chromeStorage
+    ? (await chromeStorage.get(PENDING_EMAIL_DRAFTS_STORAGE_KEY))[PENDING_EMAIL_DRAFTS_STORAGE_KEY]
+    : window.localStorage.getItem(PENDING_EMAIL_DRAFTS_STORAGE_KEY);
+
+  if (typeof value === 'string') {
+    try {
+      return normalizePendingEmailDrafts(JSON.parse(value));
+    } catch {
+      return [];
+    }
+  }
+
+  return normalizePendingEmailDrafts(value);
+}
+
 export function subscribeCaptureDraftChanges(onDraftAvailable: () => void): () => void {
   const onChanged = getChromeStorageChangeEvent();
 
@@ -130,6 +226,24 @@ export function subscribeCaptureDraftChanges(onDraftAvailable: () => void): () =
   const listener = (changes: Record<string, ChromeStorageChange>, areaName: string) => {
     if (areaName === 'local' && changes[CAPTURE_DRAFT_STORAGE_KEY]?.newValue !== undefined) {
       onDraftAvailable();
+    }
+  };
+
+  onChanged.addListener(listener);
+
+  return () => onChanged.removeListener(listener);
+}
+
+export function subscribePendingRecruitmentImportChanges(onImportAvailable: () => void): () => void {
+  const onChanged = getChromeStorageChangeEvent();
+
+  if (!onChanged) {
+    return () => undefined;
+  }
+
+  const listener = (changes: Record<string, ChromeStorageChange>, areaName: string) => {
+    if (areaName === 'local' && changes[PENDING_RECRUITMENT_IMPORT_STORAGE_KEY]?.newValue !== undefined) {
+      onImportAvailable();
     }
   };
 
@@ -274,7 +388,12 @@ function normalizeCaptureDraft(value: unknown): JobDraft | null {
     return null;
   }
 
-  const sourceType = value.sourceType === 'web_capture' || value.sourceType === 'automatic' ? 'web_capture' : 'manual';
+  const sourceType =
+    value.sourceType === 'email_page'
+      ? 'email_page'
+      : value.sourceType === 'web_capture' || value.sourceType === 'automatic'
+        ? 'web_capture'
+        : 'manual';
 
   return {
     sourceType,
@@ -323,7 +442,12 @@ function migrateJob(rawJob: unknown, index: number): Job | null {
 
   return applyProcessDerivedFields({
     id: jobId,
-    sourceType: job.sourceType === 'web_capture' || job.sourceType === 'automatic' ? 'web_capture' : 'manual',
+    sourceType:
+      job.sourceType === 'email_page'
+        ? 'email_page'
+        : job.sourceType === 'web_capture' || job.sourceType === 'automatic'
+          ? 'web_capture'
+          : 'manual',
     company,
     jobTitle,
     location: getString(job.location, '未填写'),
@@ -345,7 +469,7 @@ function migrateJob(rawJob: unknown, index: number): Job | null {
     source: sourceName,
     contact: getOptionalString(job.contact),
     timeline: timelineWithMigratedNextAction,
-  }, lastActivityAt);
+  }, createdAt);
 }
 
 function normalizeLifecycleStatus(job: LegacyJob): JobLifecycleStatus {
@@ -393,10 +517,12 @@ function normalizeTimelineEvent(value: unknown, jobId: string): ApplicationProce
 
   const occurredAt = getValidIsoDate(
     value.occurredAt,
-    getValidIsoDate(value.completedAt, getValidIsoDate(value.scheduledAt, getValidIsoDate(value.createdAt, new Date().toISOString()))),
+    getValidIsoDate(value.createdAt, new Date().toISOString()),
   );
   const createdAt = getValidIsoDate(value.createdAt, occurredAt);
-  const completedAt = getOptionalValidIsoDate(value.completedAt) ?? inferCompletedAt(eventType, occurredAt);
+  const completedAt =
+    getOptionalValidIsoDate(value.completedAt) ??
+    inferCompletedAt(eventType, getOptionalValidIsoDate(value.updatedAt) ?? occurredAt);
   const scheduledAt = getOptionalValidIsoDate(value.scheduledAt);
   const deadlineAt = getOptionalValidIsoDate(value.deadlineAt);
 
@@ -410,6 +536,10 @@ function normalizeTimelineEvent(value: unknown, jobId: string): ApplicationProce
     scheduledAt,
     completedAt,
     deadlineAt,
+    rawDeadlineText: getOptionalString(value.rawDeadlineText),
+    actionUrl: getOptionalString(value.actionUrl),
+    meetingUrl: getOptionalString(value.meetingUrl),
+    sourceEmailId: getOptionalString(value.sourceEmailId),
     quickNote: getOptionalString(value.quickNote) ?? legacyQuickNoteToText(value.interviewQuickNote),
     isInterviewLike: typeof value.isInterviewLike === 'boolean' ? value.isInterviewLike : undefined,
     createdAt,
@@ -417,6 +547,68 @@ function normalizeTimelineEvent(value: unknown, jobId: string): ApplicationProce
     occurredAt,
     note: getOptionalString(value.note),
   };
+}
+
+function normalizePendingRecruitmentImport(value: unknown): PendingRecruitmentImport | null {
+  if (!isRecord(value) || typeof value.id !== 'string' || !isRecord(value.parsed) || !Array.isArray(value.eventDrafts)) {
+    return null;
+  }
+
+  const emailPage = isRecord(value.emailPage) ? value.emailPage : {};
+
+  return {
+    ...(value as PendingRecruitmentImport),
+    emailPage: {
+      provider:
+        emailPage.provider === 'gmail' || emailPage.provider === 'outlook' || emailPage.provider === 'qq' || emailPage.provider === '163'
+          ? emailPage.provider
+          : 'unknown',
+      pageUrl: getString(emailPage.pageUrl, getString(emailPage.url, '')),
+      subject: getOptionalString(emailPage.subject) ?? null,
+      senderName: getOptionalString(emailPage.senderName) ?? getOptionalString(emailPage.sender) ?? null,
+      senderEmail: getOptionalString(emailPage.senderEmail) ?? null,
+      sentAt: getOptionalString(emailPage.sentAt) ?? null,
+      bodyTextLength: typeof emailPage.bodyTextLength === 'number' ? emailPage.bodyTextLength : 0,
+      linksCount: typeof emailPage.linksCount === 'number' ? emailPage.linksCount : 0,
+    },
+  };
+}
+
+function normalizeEmailParseDebugRecord(value: unknown): EmailParseDebugRecord | null {
+  if (!isRecord(value) || typeof value.id !== 'string') {
+    return null;
+  }
+
+  if (isRecord(value.emailPage)) {
+    return {
+      id: value.id,
+      createdAt: getString(value.createdAt, new Date().toISOString()),
+      status: value.status === 'parsed' || value.status === 'failed' ? value.status : 'started',
+      message: getOptionalString(value.message),
+      provider:
+        value.emailPage.provider === 'gmail' ||
+        value.emailPage.provider === 'outlook' ||
+        value.emailPage.provider === 'qq' ||
+        value.emailPage.provider === '163'
+          ? value.emailPage.provider
+          : 'unknown',
+      subjectCaptured: Boolean(value.emailPage.subject),
+      sentAtCaptured: Boolean(value.emailPage.sentAt),
+      bodyTextLength: getString(value.emailPage.bodyText, '').length,
+      linksCount: Array.isArray(value.emailPage.links) ? value.emailPage.links.length : 0,
+      parsed: isRecord(value.parsed) ? (value.parsed as EmailParseDebugRecord['parsed']) : undefined,
+    };
+  }
+
+  return value as EmailParseDebugRecord;
+}
+
+function normalizePendingEmailDrafts(value: unknown): PendingEmailDraft[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.filter((draft): draft is PendingEmailDraft => isRecord(draft) && typeof draft.id === 'string');
 }
 
 function normalizeNextAction(value: unknown): NextAction | undefined {
@@ -565,6 +757,7 @@ function mergeNextActionIntoEvent(
   return {
     ...event,
     title: nextAction.title || event.title,
+    occurredAt: event.occurredAt ?? fallbackDate,
     status: event.type === 'interview' || event.type === 'hr_interview' || event.type === 'phone_screen' ? 'scheduled' : 'pending',
     scheduledAt: nextAction.type === 'interview' ? nextAction.dueAt : event.scheduledAt,
     deadlineAt: nextAction.type !== 'interview' ? nextAction.dueAt : event.deadlineAt,
@@ -587,6 +780,7 @@ function createProcessEventFromNextAction(
     title: nextAction.title,
     roundLabel: nextAction.type === 'interview' ? nextAction.title : undefined,
     status: isCompleted ? 'completed' : nextAction.type === 'interview' && nextAction.dueAt ? 'scheduled' : 'pending',
+    occurredAt: fallbackDate,
     scheduledAt: nextAction.type === 'interview' && !isCompleted ? nextAction.dueAt : undefined,
     deadlineAt: nextAction.type !== 'interview' && !isCompleted ? nextAction.dueAt : undefined,
     completedAt: nextAction.completedAt,

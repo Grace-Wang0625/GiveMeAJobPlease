@@ -51,14 +51,15 @@ export function formatNextActionLabel(nextAction: NextAction, now: Date): string
     return formatOverdueLabel(nextAction, now);
   }
 
-  const dateLabel = formatRelativeDueDate(nextAction.dueAt, now, shouldShowTime(nextAction));
+  const includeTime = shouldShowTime(nextAction);
+  const dateLabel = formatActionDateTime(nextAction.dueAt, now, { includeTime });
 
   if (nextAction.type === 'interview') {
     return `${dateLabel} ${nextAction.title}`;
   }
 
   if (nextAction.type === 'assessment') {
-    return `笔试需在${dateLabel}前完成`;
+    return `笔试需在${formatBeforeDeadline(dateLabel, includeTime)}完成`;
   }
 
   if (nextAction.type === 'assignment') {
@@ -66,18 +67,18 @@ export function formatNextActionLabel(nextAction: NextAction, now: Date): string
   }
 
   if (nextAction.type === 'offer_response') {
-    return `Offer 需在 ${formatDateOnly(nextAction.dueAt, now)} 前回复`;
+    return `Offer 需在 ${formatBeforeDeadline(dateLabel, includeTime)}回复`;
   }
 
   if (nextAction.type === 'document') {
-    return `需在${dateLabel}前补交材料`;
+    return `需在${formatBeforeDeadline(dateLabel, includeTime)}补交材料`;
   }
 
   if (nextAction.type === 'scheduling') {
     return nextAction.title;
   }
 
-  return `${nextAction.title} · ${formatDateOnly(nextAction.dueAt, now)}前`;
+  return `${nextAction.title} · ${formatBeforeDeadline(dateLabel, includeTime)}`;
 }
 
 export function sortJobsByAttentionPriority(jobs: Job[], now: Date): Job[] {
@@ -129,10 +130,10 @@ function getSortBucket(job: Job, now: Date): { priority: number; time: number } 
   return dueTime < now.getTime() ? { priority: 0, time: dueTime } : { priority: 1, time: dueTime };
 }
 
-function formatRelativeDueDate(value: string, now: Date, includeTime: boolean): string {
+function formatActionDateTime(value: string, now: Date, options: { includeTime: boolean }): string {
   const dueDate = new Date(value);
   const days = calendarDayDifference(now, dueDate);
-  const time = includeTime ? ` ${formatTime(dueDate)}` : '';
+  const time = options.includeTime ? ` ${formatTime(dueDate)}` : '';
 
   if (days === 0) {
     return `今天${time}`;
@@ -146,18 +147,19 @@ function formatRelativeDueDate(value: string, now: Date, includeTime: boolean): 
     return `后天${time}`;
   }
 
-  return `${formatDateOnly(value, now)}${includeTime ? ` ${formatTime(dueDate)}` : ''}`;
+  return `${formatDateOnly(value, now)}${time}`;
 }
 
 function formatAssignmentLabel(value: string, now: Date): string {
   const dueDate = new Date(value);
   const days = calendarDayDifference(now, dueDate);
+  const dateLabel = formatActionDateTime(value, now, { includeTime: hasSpecificTime(value) });
 
   if (days >= 0 && days <= 2) {
-    return `作业需在${formatDateOnly(value, now)}前提交`;
+    return `作业需在${formatBeforeDeadline(dateLabel, hasSpecificTime(value))}提交`;
   }
 
-  return `作业需在 ${formatDateOnly(value, now)} 前提交`;
+  return `作业需在 ${formatBeforeDeadline(dateLabel, hasSpecificTime(value))}提交`;
 }
 
 function formatOverdueLabel(nextAction: NextAction, now: Date): string {
@@ -165,18 +167,20 @@ function formatOverdueLabel(nextAction: NextAction, now: Date): string {
     return '面试时间已过，请确认状态';
   }
 
-  const days = Math.max(1, calendarDayDifference(new Date(nextAction.dueAt ?? now), now));
+  const dueAt = nextAction.dueAt ?? now.toISOString();
+  const days = Math.max(1, calendarDayDifference(new Date(dueAt), now));
+  const dateLabel = formatActionDateTime(dueAt, now, { includeTime: shouldShowTime(nextAction) });
 
   if (nextAction.type === 'assessment') {
-    return `笔试已逾期 ${days} 天`;
+    return `笔试已于${dateLabel}截止`;
   }
 
   if (nextAction.type === 'assignment') {
-    return `作业已逾期 ${days} 天`;
+    return `作业已于${dateLabel}截止`;
   }
 
   if (nextAction.type === 'offer_response') {
-    return `Offer 回复已逾期 ${days} 天`;
+    return `Offer 回复已于${dateLabel}截止`;
   }
 
   return `${nextAction.title} 已逾期 ${days} 天`;
@@ -198,7 +202,15 @@ function formatDateOnly(value: string, now: Date): string {
     return '后天';
   }
 
-  return new Intl.DateTimeFormat('zh-CN', { month: 'numeric', day: 'numeric' }).format(dueDate);
+  if (dueDate.getFullYear() !== now.getFullYear()) {
+    return `${dueDate.getFullYear()}年${dueDate.getMonth() + 1}月${dueDate.getDate()}日`;
+  }
+
+  return `${dueDate.getMonth() + 1}月${dueDate.getDate()}日`;
+}
+
+function formatBeforeDeadline(dateLabel: string, includeTime: boolean): string {
+  return includeTime ? `${dateLabel} 前` : `${dateLabel}前`;
 }
 
 function formatTime(value: Date): string {
@@ -217,5 +229,22 @@ function calendarDayDifference(from: Date, to: Date): number {
 }
 
 function shouldShowTime(nextAction: NextAction): boolean {
-  return nextAction.type === 'interview';
+  if (!nextAction.dueAt) {
+    return false;
+  }
+
+  return nextAction.type === 'interview' || hasSpecificTime(nextAction.dueAt);
+}
+
+function hasSpecificTime(value: string): boolean {
+  if (!/[tT]\d{2}:\d{2}/.test(value)) {
+    return false;
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return false;
+  }
+
+  return date.getHours() !== 0 || date.getMinutes() !== 0;
 }

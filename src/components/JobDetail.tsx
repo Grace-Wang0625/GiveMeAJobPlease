@@ -17,6 +17,7 @@ type JobDetailProps = {
   onSaveProcessEvent: (processEvent: ApplicationProcessEvent) => void;
   onSaveProcessQuickNote: (eventId: string, quickNote: string | undefined) => void;
   onSaveNextAction: (nextAction: NextAction) => void;
+  onSaveOriginalJd: (originalJd: string) => void;
 };
 
 export function JobDetail({
@@ -28,6 +29,7 @@ export function JobDetail({
   onDeleteProcessEvent,
   onEditJob,
   onSaveNextAction,
+  onSaveOriginalJd,
   onSaveProcessEvent,
   onSaveProcessQuickNote,
 }: JobDetailProps) {
@@ -79,7 +81,7 @@ export function JobDetail({
       />
 
       <div className="mt-8 space-y-8">
-        <JobDescriptionTabs job={job} />
+        <JobDescriptionTabs job={job} onSaveOriginalJd={onSaveOriginalJd} />
         <Timeline
           events={job.timeline}
           jobId={job.id}

@@ -69,7 +69,7 @@ describe('job localStorage migration', () => {
     expect(localStorage.getItem(JOB_STORAGE_KEY)).toContain('"lifecycleStatus":"active"');
   });
 
-  it('migrates a legacy string next action to structured data', async () => {
+  it('does not create an interview next action without scheduled time during migration', async () => {
     localStorage.setItem(
       JOB_STORAGE_KEY,
       JSON.stringify([
@@ -82,9 +82,6 @@ describe('job localStorage migration', () => {
 
     const jobs = await loadJobs();
 
-    expect(jobs[0].nextAction).toMatchObject({
-      title: 'Schedule interview with hiring manager',
-      type: 'interview',
-    });
+    expect(jobs[0].nextAction).toBeUndefined();
   });
 });

@@ -20,7 +20,7 @@ export function validateJobDraft(draft: JobDraft): JobDraftValidationResult {
     errors.jobTitle = '请输入岗位名称';
   }
 
-  if (!originalJd) {
+  if (draft.sourceType !== 'email_page' && !originalJd) {
     errors.originalJd = '请粘贴原始 JD';
   }
 
