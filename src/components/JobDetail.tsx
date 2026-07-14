@@ -11,7 +11,7 @@ type JobDetailProps = {
   now: Date;
   onDeleteJob: () => void;
   onEditJob: () => void;
-  onCompleteNextAction: () => void;
+  onCompleteNextAction: (completedAt?: string) => void;
   onDeleteNextAction: () => void;
   onDeleteProcessEvent: (eventId: string) => void;
   onSaveProcessEvent: (processEvent: ApplicationProcessEvent) => void;

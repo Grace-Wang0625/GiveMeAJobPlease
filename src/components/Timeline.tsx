@@ -5,8 +5,13 @@ import {
   getProcessEventStatusLabel,
   getProcessEventTimeLabels,
   processEventTypeLabels,
-  sortProcessEvents,
 } from '../utils/processEvents';
+import {
+  clearInterviewNoteDraft,
+  loadInterviewNoteDraft,
+  saveInterviewNoteDraft,
+} from '../utils/interviewNoteDraftStorage';
+import { sortTimelineEventsForDisplay } from '../utils/timelineDisplayOrder';
 
 type TimelineProps = {
   events: ApplicationProcessEvent[];
@@ -55,7 +60,7 @@ export function Timeline({
 }: TimelineProps) {
   const [editingEvent, setEditingEvent] = useState<ApplicationProcessEvent | null>(null);
   const [isCreating, setIsCreating] = useState(false);
-  const sortedEvents = sortProcessEvents(events);
+  const sortedEvents = sortTimelineEventsForDisplay(events);
 
   return (
     <section className="border-t border-slate-200 pt-6">
@@ -95,6 +100,7 @@ export function Timeline({
             <ProcessEventItem
               key={event.id}
               event={event}
+              jobId={jobId}
               onDelete={() => onDeleteProcessEvent(event.id)}
               onEdit={() => {
                 setIsCreating(false);
@@ -115,12 +121,13 @@ export function Timeline({
 
 type ProcessEventItemProps = {
   event: ApplicationProcessEvent;
+  jobId: string;
   onDelete: () => void;
   onEdit: () => void;
   onSaveQuickNote: (quickNote: string | undefined) => void;
 };
 
-function ProcessEventItem({ event, onDelete, onEdit, onSaveQuickNote }: ProcessEventItemProps) {
+function ProcessEventItem({ event, jobId, onDelete, onEdit, onSaveQuickNote }: ProcessEventItemProps) {
   const [isEditingQuickNote, setIsEditingQuickNote] = useState(false);
   const title = getProcessEventDisplayTitle(event);
   const timeLabels = getProcessEventTimeLabels(event);
@@ -180,11 +187,14 @@ function ProcessEventItem({ event, onDelete, onEdit, onSaveQuickNote }: ProcessE
         {canUseQuickNote(event) ? (
           <QuickNoteEditor
             isEditing={isEditingQuickNote}
+            jobId={jobId}
             quickNote={event.quickNote}
+            stageId={event.id}
             onCancel={() => setIsEditingQuickNote(false)}
             onEdit={() => setIsEditingQuickNote(true)}
             onSave={(quickNote) => {
               onSaveQuickNote(quickNote);
+              clearInterviewNoteDraft(jobId, event.id);
               setIsEditingQuickNote(false);
             }}
           />
@@ -196,20 +206,38 @@ function ProcessEventItem({ event, onDelete, onEdit, onSaveQuickNote }: ProcessE
 
 type QuickNoteEditorProps = {
   isEditing: boolean;
+  jobId: string;
   quickNote?: string;
   onCancel: () => void;
   onEdit: () => void;
   onSave: (quickNote: string | undefined) => void;
+  stageId: string;
 };
 
-function QuickNoteEditor({ isEditing, quickNote, onCancel, onEdit, onSave }: QuickNoteEditorProps) {
+function QuickNoteEditor({ isEditing, jobId, quickNote, onCancel, onEdit, onSave, stageId }: QuickNoteEditorProps) {
   const [draft, setDraft] = useState(quickNote ?? '');
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
 
   useEffect(() => {
     if (isEditing) {
-      setDraft(quickNote ?? '');
+      setDraft(loadInterviewNoteDraft(jobId, stageId) ?? quickNote ?? '');
+      setSaveStatus('saved');
     }
-  }, [isEditing, quickNote]);
+  }, [isEditing, jobId, quickNote, stageId]);
+
+  useEffect(() => {
+    if (!isEditing) {
+      return undefined;
+    }
+
+    setSaveStatus('saving');
+    const timeoutId = window.setTimeout(() => {
+      saveInterviewNoteDraft(jobId, stageId, draft);
+      setSaveStatus('saved');
+    }, 800);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [draft, isEditing, jobId, stageId]);
 
   if (!isEditing) {
     return (
@@ -244,7 +272,9 @@ function QuickNoteEditor({ isEditing, quickNote, onCancel, onEdit, onSave }: Qui
         onChange={(event) => setDraft(event.target.value)}
       />
       <div className="mt-2 flex items-center justify-between gap-3">
-        <span className="text-xs text-slate-500">{draft.length} 字符</span>
+        <span className="text-xs text-slate-500">
+          {draft.length} 字符 · {saveStatus === 'saving' ? 'Saving...' : saveStatus === 'saved' ? 'Saved' : '未保存'}
+        </span>
         <div className="flex gap-2">
           <button
             className="rounded-md border border-rose-200 bg-white px-3 py-1.5 text-sm font-semibold text-rose-700 hover:bg-rose-50"

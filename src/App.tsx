@@ -7,6 +7,7 @@ import { JobList } from './components/JobList';
 import { JobSearchBox } from './components/JobSearchBox';
 import { RecruitmentImportDialog } from './components/RecruitmentImportDialog';
 import { Toast } from './components/Toast';
+import { AnalyticsPage } from './pages/AnalyticsPage';
 import type { ApplicationProcessEvent, Job, JobDraft, JobStatusFilter, NextAction } from './types/job';
 import type { PendingRecruitmentImport, RecruitmentEventDraft } from './types/recruitmentEmail';
 import { createJobFromDraft, createJobId } from './utils/jobFactory';
@@ -34,6 +35,8 @@ type ToastState = {
   timeoutMs: number;
 };
 
+type DashboardPage = 'jobs' | 'analytics';
+
 export default function App() {
   const now = useMemo(() => new Date(), []);
   const [jobsState, setJobsState] = useState<Job[]>([]);
@@ -47,6 +50,7 @@ export default function App() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [pendingRecruitmentImport, setPendingRecruitmentImport] = useState<PendingRecruitmentImport | null>(null);
   const [activeFilter, setActiveFilter] = useState<JobStatusFilter>('all');
+  const [activePage, setActivePage] = useState<DashboardPage>('jobs');
   const filterCounts = useMemo(
     () => ({
       all: jobsState.filter((job) => matchesJobFilter(job, 'all', now)).length,
@@ -310,14 +314,14 @@ export default function App() {
     setToast({ message: '下一步已保存', timeoutMs: 3000 });
   }
 
-  function handleCompleteNextAction() {
+  function handleCompleteNextAction(completedAtOverride?: string) {
     const activeNextAction = selectedJob ? getActiveNextAction(selectedJob) : undefined;
 
     if (!selectedJob || !activeNextAction?.sourceEventId) {
       return;
     }
 
-    const completedAt = new Date().toISOString();
+    const completedAt = completedAtOverride ?? new Date().toISOString();
 
     setJobsState((currentJobs) =>
       currentJobs.map((job) =>
@@ -516,59 +520,93 @@ export default function App() {
           <div>
             <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">求职进展</p>
             <h1 className="text-2xl font-semibold tracking-tight text-slate-950">求职岗位管理</h1>
+            <nav className="mt-3 flex items-center gap-2" aria-label="Dashboard">
+              <button
+                className={`rounded-md px-3 py-1.5 text-sm font-semibold ${
+                  activePage === 'jobs'
+                    ? 'bg-slate-900 text-white'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+                type="button"
+                onClick={() => setActivePage('jobs')}
+              >
+                岗位管理
+              </button>
+              <button
+                className={`rounded-md px-3 py-1.5 text-sm font-semibold ${
+                  activePage === 'analytics'
+                    ? 'bg-slate-900 text-white'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+                type="button"
+                onClick={() => setActivePage('analytics')}
+              >
+                求职分析
+              </button>
+            </nav>
           </div>
-          <div className="flex items-center gap-3">
-            <button
-              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-800"
-              type="button"
-              onClick={() => openCreateJobDialog()}
-            >
-              + 新增岗位
-            </button>
-            <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-600">
-              {filteredJobs.length} 个岗位
+          {activePage === 'jobs' ? (
+            <div className="flex items-center gap-3">
+              <button
+                className="rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-slate-800"
+                type="button"
+                onClick={() => openCreateJobDialog()}
+              >
+                + 新增岗位
+              </button>
+              <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-600">
+                {filteredJobs.length} 个岗位
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-600">
+              {jobsState.length} 个岗位
+            </div>
+          )}
         </div>
       </header>
 
-      <div className="mx-auto grid max-w-7xl grid-cols-[400px_minmax(0,1fr)] gap-6 px-8 py-6">
-        <aside className="min-w-0">
-          <div className="mb-4 space-y-2">
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">岗位</h2>
-            <FilterTabs activeFilter={activeFilter} counts={filterCounts} onChange={handleFilterChange} />
-            <JobSearchBox value={searchQuery} onChange={setSearchQuery} />
-          </div>
-          <JobList
-            emptyMessage={searchQuery.trim() ? '没有找到相关岗位' : '暂无岗位'}
-            jobs={filteredJobs}
-            selectedJobId={selectedJob?.id ?? ''}
-            onSelectJob={setSelectedJobId}
-            now={now}
-          />
-        </aside>
+      {activePage === 'jobs' ? (
+        <div className="mx-auto grid max-w-7xl grid-cols-[400px_minmax(0,1fr)] gap-6 px-8 py-6">
+          <aside className="min-w-0">
+            <div className="mb-4 space-y-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">岗位</h2>
+              <FilterTabs activeFilter={activeFilter} counts={filterCounts} onChange={handleFilterChange} />
+              <JobSearchBox value={searchQuery} onChange={setSearchQuery} />
+            </div>
+            <JobList
+              emptyMessage={searchQuery.trim() ? '没有找到相关岗位' : '暂无岗位'}
+              jobs={filteredJobs}
+              selectedJobId={selectedJob?.id ?? ''}
+              onSelectJob={setSelectedJobId}
+              now={now}
+            />
+          </aside>
 
-        {selectedJob ? (
-          <JobDetail
-            job={selectedJob}
-            now={now}
-            onDeleteJob={() => setIsDeleteDialogOpen(true)}
-            onEditJob={() => openEditJobDialog(selectedJob)}
-            onSaveNextAction={handleSaveNextAction}
-            onCompleteNextAction={handleCompleteNextAction}
-            onDeleteNextAction={handleDeleteNextAction}
-            onSaveOriginalJd={handleSaveOriginalJd}
-            onSaveProcessEvent={handleSaveProcessEvent}
-            onDeleteProcessEvent={handleDeleteProcessEvent}
-            onSaveProcessQuickNote={handleSaveProcessQuickNote}
-          />
-        ) : (
-          <main className="rounded-md border border-slate-200 bg-white p-8 text-slate-600 shadow-panel">
-            <h2 className="text-xl font-semibold text-slate-950">还没有记录岗位</h2>
-            <p className="mt-2 text-sm">浏览岗位页面并点击插件，或手动新增岗位。</p>
-          </main>
-        )}
-      </div>
+          {selectedJob ? (
+            <JobDetail
+              job={selectedJob}
+              now={now}
+              onDeleteJob={() => setIsDeleteDialogOpen(true)}
+              onEditJob={() => openEditJobDialog(selectedJob)}
+              onSaveNextAction={handleSaveNextAction}
+              onCompleteNextAction={handleCompleteNextAction}
+              onDeleteNextAction={handleDeleteNextAction}
+              onSaveOriginalJd={handleSaveOriginalJd}
+              onSaveProcessEvent={handleSaveProcessEvent}
+              onDeleteProcessEvent={handleDeleteProcessEvent}
+              onSaveProcessQuickNote={handleSaveProcessQuickNote}
+            />
+          ) : (
+            <main className="rounded-md border border-slate-200 bg-white p-8 text-slate-600 shadow-panel">
+              <h2 className="text-xl font-semibold text-slate-950">还没有记录岗位</h2>
+              <p className="mt-2 text-sm">浏览岗位页面并点击插件，或手动新增岗位。</p>
+            </main>
+          )}
+        </div>
+      ) : (
+        <AnalyticsPage jobs={jobsState.filter((job) => !job.deletedAt)} now={now} />
+      )}
 
       <CreateJobDialog
         initialValues={createJobDraft}
@@ -698,6 +736,7 @@ function completeProcessAction(job: Job, eventId: string, completedAt: string): 
             }
           : event,
       ),
+      nextAction: job.nextAction?.sourceEventId === eventId ? undefined : job.nextAction,
       updatedAt: completedAt,
     },
     job.createdAt ?? job.lastActivityAt,

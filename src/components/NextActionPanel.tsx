@@ -5,7 +5,7 @@ import { formatNextActionLabel, getNextActionUrgency } from '../utils/nextAction
 type NextActionPanelProps = {
   nextAction?: NextAction;
   now: Date;
-  onComplete: () => void;
+  onComplete: (completedAt?: string) => void;
   onDelete: () => void;
   onSave: (nextAction: NextAction) => void;
 };
@@ -29,11 +29,13 @@ const actionTypes: { label: string; value: NextActionType }[] = [
 export function NextActionPanel({ nextAction, now, onComplete, onDelete, onSave }: NextActionPanelProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [form, setForm] = useState<FormState>(() => toFormState(nextAction));
+  const [completionTime, setCompletionTime] = useState('');
   const urgency = getNextActionUrgency(nextAction, now);
 
   useEffect(() => {
     setForm(toFormState(nextAction));
     setIsEditing(false);
+    setCompletionTime('');
   }, [nextAction]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -78,10 +80,22 @@ export function NextActionPanel({ nextAction, now, onComplete, onDelete, onSave 
                 {urgency === 'overdue' ? <p className="mt-1 text-sm font-medium text-rose-700">已逾期</p> : null}
               </div>
               <div className="flex flex-wrap gap-2">
+                <label className="w-full max-w-xs">
+                  <span className="text-xs font-semibold text-slate-500">完成时间</span>
+                  <input
+                    className="mt-1 w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-900 outline-none focus:border-slate-400 focus:ring-2 focus:ring-slate-900/10"
+                    type="datetime-local"
+                    value={completionTime}
+                    onChange={(event) => setCompletionTime(event.target.value)}
+                  />
+                </label>
                 <button
                   className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white hover:bg-slate-800"
                   type="button"
-                  onClick={onComplete}
+                  onClick={() => {
+                    onComplete(completionTime ? new Date(completionTime).toISOString() : undefined);
+                    setCompletionTime('');
+                  }}
                 >
                   标记完成
                 </button>
