@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>JobFlow Privacy Policy</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family:
+          Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #0f172a;
+        background: #ffffff;
+      }
+
+      body {
+        margin: 0;
+        background: #ffffff;
+      }
+
+      main {
+        box-sizing: border-box;
+        max-width: 800px;
+        margin: 0 auto;
+        padding: 48px 24px 64px;
+      }
+
+      h1 {
+        margin: 0 0 8px;
+        font-size: clamp(32px, 6vw, 44px);
+        line-height: 1.1;
+        letter-spacing: 0;
+      }
+
+      h2 {
+        margin: 36px 0 12px;
+        font-size: 20px;
+        line-height: 1.3;
+      }
+
+      p,
+      li {
+        font-size: 16px;
+        line-height: 1.7;
+        color: #334155;
+      }
+
+      p {
+        margin: 0 0 14px;
+      }
+
+      ul {
+        margin: 0;
+        padding-left: 22px;
+      }
+
+      a {
+        color: #0f172a;
+        font-weight: 600;
+      }
+
+      .updated {
+        color: #64748b;
+        font-size: 14px;
+      }
+
+      .summary {
+        margin-top: 24px;
+        padding: 18px 20px;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        background: #f8fafc;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Privacy Policy</h1>
+      <p class="updated"><strong>Last Updated:</strong> July 14, 2026</p>
+
+      <section class="summary" aria-label="Policy summary">
+        <p>
+          JobFlow is designed as a local-first Chrome Extension. Job applications, recruitment
+          stages, interview notes, drafts, and settings are stored by default in the current
+          browser profile using Chrome Extension local storage.
+        </p>
+      </section>
+
+      <h2>Introduction</h2>
+      <p>
+        JobFlow helps users manage job applications, recruitment processes, and interview notes.
+        Users may create records manually or capture information from the current job posting page
+        after taking an explicit action in the extension.
+      </p>
+      <p>
+        This policy explains what information the extension handles, where it is stored, and how
+        users can control it.
+      </p>
+
+      <h2>Information We Collect</h2>
+      <p>JobFlow may store information that users enter or choose to capture, including:</p>
+      <ul>
+        <li>Job application records, such as company name, job title, location, job link, and job description.</li>
+        <li>Recruitment process records, such as application, assessment, interview, offer, or rejection stages.</li>
+        <li>Interview notes and auto-saved note drafts.</li>
+        <li>Local settings needed for the extension to work.</li>
+      </ul>
+      <p>
+        JobFlow does not require a login, does not collect Google Account information, and does not
+        use analytics or tracking services.
+      </p>
+
+      <h2>How We Use Information</h2>
+      <p>Information is used only to provide the extension's core features, including:</p>
+      <ul>
+        <li>Displaying and organizing job applications.</li>
+        <li>Tracking recruitment stages and next actions.</li>
+        <li>Saving interview notes and drafts.</li>
+        <li>Exporting, importing, or clearing local user data when the user chooses to do so.</li>
+      </ul>
+
+      <h2>Data Storage</h2>
+      <p>
+        JobFlow stores user data by default in <code>chrome.storage.local</code>, which belongs to
+        the current Chrome Extension installation and browser profile. The extension does not use
+        Firebase, Supabase, or any other cloud database controlled by the developer.
+      </p>
+      <p>
+        JobFlow does not upload job records, recruitment processes, interview notes, drafts, or
+        settings to a developer server.
+      </p>
+
+      <h2>Data Sharing</h2>
+      <p>
+        The developer does not sell user data, share user data for advertising, or provide user
+        data to data brokers. JobFlow does not use analytics services.
+      </p>
+      <p>
+        If the user chooses to use an optional AI recognition feature and provides their own API
+        key, the selected page or email text may be sent directly from the user's browser to the
+        AI provider for that user-initiated request. This data is not sent to a developer server.
+      </p>
+
+      <h2>Permissions</h2>
+      <p>JobFlow requests only the permissions needed for its features:</p>
+      <ul>
+        <li>
+          <strong>storage:</strong> used to save job applications, recruitment processes, interview
+          notes, drafts, and settings in local extension storage.
+        </li>
+        <li>
+          <strong>activeTab:</strong> used only after the user actively clicks a capture or
+          recognition action, so the extension can read the current page content needed to create a
+          job record.
+        </li>
+        <li>
+          <strong>scripting:</strong> used to run the content extraction script on the active tab
+          only after a user-initiated action.
+        </li>
+        <li>
+          <strong>tabs:</strong> used to open or focus the JobFlow dashboard and identify the active
+          tab for user-initiated capture actions.
+        </li>
+      </ul>
+
+      <h2>Data Retention</h2>
+      <p>
+        User data remains in the current browser's extension local storage until the user deletes
+        it, clears local data from the settings page, imports an overwrite backup, or uninstalls
+        the extension according to Chrome's extension data rules.
+      </p>
+
+      <h2>User Control</h2>
+      <p>Users can control their data from the extension's settings page. Users can:</p>
+      <ul>
+        <li>Export all local data as a JSON backup.</li>
+        <li>Import a backup file.</li>
+        <li>Clear all local extension data.</li>
+        <li>Edit or delete individual job records and notes inside the extension.</li>
+      </ul>
+
+      <h2>Contact</h2>
+      <p>
+        For privacy questions, contact:
+        <a href="mailto:grace116000@gmail.com">grace116000@gmail.com</a>
+      </p>
+    </main>
+  </body>
+</html>
