@@ -8,6 +8,7 @@ import { JobSearchBox } from './components/JobSearchBox';
 import { RecruitmentImportDialog } from './components/RecruitmentImportDialog';
 import { Toast } from './components/Toast';
 import { AnalyticsPage } from './pages/AnalyticsPage';
+import { SettingsPage } from './pages/SettingsPage';
 import type { ApplicationProcessEvent, Job, JobDraft, JobStatusFilter, NextAction } from './types/job';
 import type { PendingRecruitmentImport, RecruitmentEventDraft } from './types/recruitmentEmail';
 import { createJobFromDraft, createJobId } from './utils/jobFactory';
@@ -35,7 +36,7 @@ type ToastState = {
   timeoutMs: number;
 };
 
-type DashboardPage = 'jobs' | 'analytics';
+type DashboardPage = 'jobs' | 'analytics' | 'settings';
 
 export default function App() {
   const now = useMemo(() => new Date(), []);
@@ -51,6 +52,7 @@ export default function App() {
   const [pendingRecruitmentImport, setPendingRecruitmentImport] = useState<PendingRecruitmentImport | null>(null);
   const [activeFilter, setActiveFilter] = useState<JobStatusFilter>('all');
   const [activePage, setActivePage] = useState<DashboardPage>('jobs');
+  const visibleJobs = useMemo(() => jobsState.filter((job) => !job.deletedAt), [jobsState]);
   const filterCounts = useMemo(
     () => ({
       all: jobsState.filter((job) => matchesJobFilter(job, 'all', now)).length,
@@ -543,6 +545,17 @@ export default function App() {
               >
                 求职分析
               </button>
+              <button
+                className={`rounded-md px-3 py-1.5 text-sm font-semibold ${
+                  activePage === 'settings'
+                    ? 'bg-slate-900 text-white'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+                type="button"
+                onClick={() => setActivePage('settings')}
+              >
+                设置
+              </button>
             </nav>
           </div>
           {activePage === 'jobs' ? (
@@ -560,7 +573,7 @@ export default function App() {
             </div>
           ) : (
             <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-2 text-sm text-slate-600">
-              {jobsState.length} 个岗位
+              {visibleJobs.length} 个岗位
             </div>
           )}
         </div>
@@ -604,8 +617,17 @@ export default function App() {
             </main>
           )}
         </div>
+      ) : activePage === 'analytics' ? (
+        <AnalyticsPage jobs={visibleJobs} now={now} />
       ) : (
-        <AnalyticsPage jobs={jobsState.filter((job) => !job.deletedAt)} now={now} />
+        <SettingsPage
+          onJobsChanged={(jobs) => {
+            setJobsState(jobs);
+            setSelectedJobId('');
+            setActiveFilter('all');
+          }}
+          onNotify={(message) => setToast({ message, timeoutMs: 3000 })}
+        />
       )}
 
       <CreateJobDialog

@@ -1,4 +1,4 @@
-const DEEPSEEK_API_KEY_STORAGE_KEY = 'job-tracker.deepseekApiKey.v1';
+export const DEEPSEEK_API_KEY_STORAGE_KEY = 'job-tracker.deepseekApiKey.v1';
 
 type ChromeStorageArea = {
   get: (keys: string | string[] | Record<string, unknown> | null) => Promise<Record<string, unknown>>;

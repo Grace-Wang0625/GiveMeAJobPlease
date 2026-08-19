@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react';
 import { getAnalyticsRangeForPreset } from '../analytics/dateRange';
 import { getAnalyticsMetrics } from '../analytics/metrics';
 import { ANALYTICS_RANGE_CONFIG } from '../analytics/rangeConfig';
-import { buildSankeyData } from '../analytics/sankey';
+import { getWeeklyActivityBoardMetrics } from '../analytics/weeklyBoard';
 import type { AnalyticsRangePreset } from '../analytics/types';
 import type { Job } from '../types/job';
 import { AnalyticsEmptyState } from '../components/analytics/AnalyticsEmptyState';
-import { SankeyChart } from '../components/analytics/SankeyChart';
 import { AnalyticsOverview } from '../components/analytics/AnalyticsOverview';
+import { WeeklyActivityBoard } from '../components/analytics/WeeklyActivityBoard';
 
 type AnalyticsPageProps = {
   jobs: Job[];
@@ -20,7 +20,7 @@ export function AnalyticsPage({ jobs, now }: AnalyticsPageProps) {
   const [rangePreset, setRangePreset] = useState<AnalyticsRangePreset>('all');
   const range = useMemo(() => getAnalyticsRangeForPreset(rangePreset, now), [now, rangePreset]);
   const overviewMetrics = useMemo(() => getAnalyticsMetrics(jobs, range), [jobs, range]);
-  const sankeyData = useMemo(() => buildSankeyData(jobs, range), [jobs, range]);
+  const weeklyBoardMetrics = useMemo(() => getWeeklyActivityBoardMetrics(jobs, now), [jobs, now]);
 
   return (
     <main className="mx-auto max-w-7xl px-8 py-6">
@@ -52,7 +52,7 @@ export function AnalyticsPage({ jobs, now }: AnalyticsPageProps) {
       ) : (
         <div className="space-y-5">
           <AnalyticsOverview metrics={overviewMetrics} rangePreset={rangePreset} />
-          <SankeyChart data={sankeyData} />
+          <WeeklyActivityBoard metrics={weeklyBoardMetrics} />
         </div>
       )}
     </main>

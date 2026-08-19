@@ -10,6 +10,7 @@ import {
 } from './rangeConfig';
 import { buildSankeyData } from './sankey';
 import { ANALYTICS_STAGE_ORDER } from './types';
+import { getWeeklyActivityBoardMetrics } from './weeklyBoard';
 import type { ApplicationProcessEvent, Job } from '../types/job';
 
 describe('analytics paths', () => {
@@ -194,6 +195,47 @@ describe('analytics paths', () => {
     expect(getAnalyticsMetrics(jobs, monthRange).applicationCount).toBe(1);
     expect(getAnalyticsMetrics(jobs, weekRange).applicationCount).toBe(0);
     expect(getAnalyticsMetrics(jobs, weekRange).interviewSessionCount).toBe(1);
+  });
+
+  it('builds weekly board metrics from this week business events', () => {
+    const now = new Date('2026-07-15T12:00:00+08:00');
+    const jobs = [
+      makeJob(
+        [
+          event('a1', 'application_submitted', '已投递', '2026-07-14T10:00:00+08:00'),
+          event('a2', 'assessment', 'OA', '2026-07-15T10:00:00+08:00'),
+          event('a3', 'interview', '一面', '2026-07-15T11:00:00+08:00'),
+        ],
+        { company: '京东', id: 'job-a' },
+      ),
+      makeJob(
+        [
+          event('b1', 'application_submitted', '已投递', '2026-07-15T10:00:00+08:00'),
+          event('b2', 'interview', '一面', '2026-07-15T11:00:00+08:00'),
+        ],
+        { company: '京东', id: 'job-b' },
+      ),
+      makeJob(
+        [
+          event('c1', 'application_submitted', '已投递', '2026-07-08T10:00:00+08:00'),
+          event('c2', 'assessment', 'OA', '2026-07-15T10:00:00+08:00', { status: 'cancelled' }),
+          event('c3', 'interview', '一面安排', '2026-07-15T11:00:00+08:00', {
+            completedAt: undefined,
+            occurredAt: undefined,
+            scheduledAt: '2026-07-15T11:00:00+08:00',
+            status: 'scheduled',
+          }),
+        ],
+        { company: '阿里巴巴', id: 'job-c' },
+      ),
+    ];
+
+    expect(getWeeklyActivityBoardMetrics(jobs, now)).toEqual({
+      assessmentEventCount: 1,
+      interviewCompanyCount: 1,
+      newApplicationCompanyCount: 1,
+      newApplicationJobCount: 2,
+    });
   });
 
   it('defines stable semantic colors for every analytics stage', () => {

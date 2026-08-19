@@ -194,7 +194,7 @@ function ProcessEventItem({ event, jobId, onDelete, onEdit, onSaveQuickNote }: P
             onEdit={() => setIsEditingQuickNote(true)}
             onSave={(quickNote) => {
               onSaveQuickNote(quickNote);
-              clearInterviewNoteDraft(jobId, event.id);
+              void clearInterviewNoteDraft(jobId, event.id);
               setIsEditingQuickNote(false);
             }}
           />
@@ -220,8 +220,10 @@ function QuickNoteEditor({ isEditing, jobId, quickNote, onCancel, onEdit, onSave
 
   useEffect(() => {
     if (isEditing) {
-      setDraft(loadInterviewNoteDraft(jobId, stageId) ?? quickNote ?? '');
-      setSaveStatus('saved');
+      void loadInterviewNoteDraft(jobId, stageId).then((storedDraft) => {
+        setDraft(storedDraft ?? quickNote ?? '');
+        setSaveStatus('saved');
+      });
     }
   }, [isEditing, jobId, quickNote, stageId]);
 
@@ -232,8 +234,7 @@ function QuickNoteEditor({ isEditing, jobId, quickNote, onCancel, onEdit, onSave
 
     setSaveStatus('saving');
     const timeoutId = window.setTimeout(() => {
-      saveInterviewNoteDraft(jobId, stageId, draft);
-      setSaveStatus('saved');
+      void saveInterviewNoteDraft(jobId, stageId, draft).then(() => setSaveStatus('saved'));
     }, 800);
 
     return () => window.clearTimeout(timeoutId);

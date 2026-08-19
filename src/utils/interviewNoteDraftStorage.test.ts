@@ -17,17 +17,17 @@ describe('interview note draft storage', () => {
     );
   });
 
-  it('saves, loads, and clears interview note drafts from localStorage', () => {
+  it('saves, loads, and clears interview note drafts from localStorage', async () => {
     const localStorageMock = createLocalStorageMock();
     vi.stubGlobal('window', { localStorage: localStorageMock });
 
-    saveInterviewNoteDraft('job-1', 'stage-2', '面试官关注 SQL 和实验设计');
+    await saveInterviewNoteDraft('job-1', 'stage-2', '面试官关注 SQL 和实验设计');
 
-    expect(loadInterviewNoteDraft('job-1', 'stage-2')).toBe('面试官关注 SQL 和实验设计');
+    await expect(loadInterviewNoteDraft('job-1', 'stage-2')).resolves.toBe('面试官关注 SQL 和实验设计');
 
-    clearInterviewNoteDraft('job-1', 'stage-2');
+    await clearInterviewNoteDraft('job-1', 'stage-2');
 
-    expect(loadInterviewNoteDraft('job-1', 'stage-2')).toBeUndefined();
+    await expect(loadInterviewNoteDraft('job-1', 'stage-2')).resolves.toBeUndefined();
   });
 });
 

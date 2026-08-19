@@ -11,13 +11,6 @@
     "service_worker": "assets/background.js",
     "type": "module"
   },
-  "content_scripts": [
-    {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["assets/content.js"],
-      "run_at": "document_idle"
-    }
-  ],
   "permissions": ["storage", "activeTab", "scripting", "tabs"],
-  "host_permissions": ["http://*/*", "https://*/*", "https://api.deepseek.com/*"]
+  "host_permissions": ["https://api.deepseek.com/*"]
 }
