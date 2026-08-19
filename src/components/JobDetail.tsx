@@ -1,9 +1,7 @@
 import type { ApplicationProcessEvent, Job, NextAction } from '../types/job';
 import { formatDateTime } from '../utils/date';
 import { getDaysSinceLastActivity, getDisplayLifecycleStatus } from '../utils/jobStatus';
-import { getActiveNextAction } from '../utils/nextAction';
 import { JobDescriptionTabs } from './JobDescriptionTabs';
-import { NextActionPanel } from './NextActionPanel';
 import { Timeline } from './Timeline';
 
 type JobDetailProps = {
@@ -23,18 +21,14 @@ type JobDetailProps = {
 export function JobDetail({
   job,
   now,
-  onCompleteNextAction,
   onDeleteJob,
-  onDeleteNextAction,
   onDeleteProcessEvent,
   onEditJob,
-  onSaveNextAction,
   onSaveOriginalJd,
   onSaveProcessEvent,
   onSaveProcessQuickNote,
 }: JobDetailProps) {
   const displayStatus = getDisplayLifecycleStatus(job, now);
-  const nextAction = getActiveNextAction(job);
 
   return (
     <main className="min-h-[calc(100vh-96px)] rounded-md border border-slate-200 bg-white p-6 shadow-panel">
@@ -71,14 +65,6 @@ export function JobDetail({
           <InfoItem href={job.sourceUrl} label="岗位链接" value={job.sourceUrl ?? '未填写'} />
         </div>
       </section>
-
-      <NextActionPanel
-        nextAction={nextAction}
-        now={now}
-        onComplete={onCompleteNextAction}
-        onDelete={onDeleteNextAction}
-        onSave={onSaveNextAction}
-      />
 
       <div className="mt-8 space-y-8">
         <JobDescriptionTabs job={job} onSaveOriginalJd={onSaveOriginalJd} />

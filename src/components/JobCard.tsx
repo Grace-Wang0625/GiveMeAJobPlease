@@ -1,7 +1,6 @@
 import type { Job } from '../types/job';
 import { formatDateTime } from '../utils/date';
 import { getDaysSinceLastActivity, getDisplayLifecycleStatus } from '../utils/jobStatus';
-import { formatNextActionLabel, getActiveNextAction, getNextActionUrgency } from '../utils/nextAction';
 
 type JobCardProps = {
   job: Job;
@@ -33,23 +32,12 @@ const displayStatusLabels: Record<string, string> = {
   Active: '进行中',
 };
 
-const urgencyStyles = {
-  overdue: 'border-rose-200 bg-rose-50 text-rose-800',
-  within24Hours: 'border-amber-300 bg-amber-50 text-amber-900',
-  within3Days: 'border-amber-200 bg-amber-50/70 text-amber-800',
-  within7Days: 'border-sky-100 bg-sky-50 text-sky-800',
-  later: 'border-slate-200 bg-slate-50 text-slate-700',
-  none: 'border-slate-200 bg-slate-50 text-slate-700',
-};
-
 export function JobCard({ job, isSelected, onSelect, now }: JobCardProps) {
   const displayStatus = getDisplayLifecycleStatus(job, now);
   const isInactive = displayStatus === 'Inactive';
   const stageClass = stageStyles[job.currentStage] ?? 'bg-slate-50 text-slate-600 ring-slate-200';
   const label = displayStatus === 'Active' ? job.currentStage : displayStatusLabels[displayStatus];
   const labelClass = displayStatus === 'Active' ? stageClass : statusStyles[displayStatus];
-  const nextAction = getActiveNextAction(job);
-  const urgency = getNextActionUrgency(nextAction, now);
 
   return (
     <button
@@ -74,11 +62,6 @@ export function JobCard({ job, isSelected, onSelect, now }: JobCardProps) {
         <span className="shrink-0 whitespace-nowrap">{formatDateTime(job.lastActivityAt)}</span>
       </div>
 
-      {nextAction ? (
-        <div className={`mt-3 rounded border px-3 py-2 text-sm ${urgencyStyles[urgency]}`}>
-          <p className="line-clamp-2 font-medium">{formatNextActionLabel(nextAction, now)}</p>
-        </div>
-      ) : null}
       {isInactive ? (
         <p className="mt-3 text-sm font-medium text-slate-500">已 {getDaysSinceLastActivity(job, now)} 天无进展</p>
       ) : null}
