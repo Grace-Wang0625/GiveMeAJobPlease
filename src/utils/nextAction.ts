@@ -1,5 +1,5 @@
 import type { Job, JobEvent, NextAction } from '../types/job';
-import { deriveNextAction } from './processEvents';
+import { createNextActionFromProcessEvent, deriveNextAction } from './processEvents';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -7,6 +7,18 @@ export type NextActionUrgency = 'overdue' | 'within24Hours' | 'within3Days' | 'w
 
 export function getActiveNextAction(job: Job): NextAction | undefined {
   return deriveNextAction(job.timeline);
+}
+
+export function getPendingPriorityAction(job: Job): NextAction | undefined {
+  return job.timeline
+    .map(createNextActionFromProcessEvent)
+    .filter(
+      (nextAction): nextAction is NextAction =>
+        Boolean(nextAction?.dueAt) &&
+        (nextAction?.type === 'interview' || nextAction?.type === 'assessment') &&
+        !Number.isNaN(new Date(nextAction.dueAt!).getTime()),
+    )
+    .sort((a, b) => new Date(a.dueAt!).getTime() - new Date(b.dueAt!).getTime())[0];
 }
 
 export function getNextActionUrgency(nextAction: NextAction | undefined, now: Date): NextActionUrgency {
@@ -81,9 +93,9 @@ export function formatNextActionLabel(nextAction: NextAction, now: Date): string
   return `${nextAction.title} · ${formatBeforeDeadline(dateLabel, includeTime)}`;
 }
 
-export function sortJobsByAttentionPriority(jobs: Job[], now: Date): Job[] {
+export function sortJobsByAttentionPriority(jobs: Job[]): Job[] {
   return jobs
-    .map((job, index) => ({ job, index, bucket: getSortBucket(job, now) }))
+    .map((job, index) => ({ job, index, bucket: getSortBucket(job) }))
     .sort((a, b) => {
       if (a.bucket.priority !== b.bucket.priority) {
         return a.bucket.priority - b.bucket.priority;
@@ -110,24 +122,15 @@ export function isInterviewEvent(event: Pick<JobEvent, 'type'>): boolean {
   );
 }
 
-function getSortBucket(job: Job, now: Date): { priority: number; time: number } {
-  const nextAction = getActiveNextAction(job);
+function getSortBucket(job: Job): { priority: number; time: number } {
+  const priorityAction = getPendingPriorityAction(job);
 
-  if (!nextAction) {
-    return { priority: 3, time: -new Date(job.lastActivityAt).getTime() };
+  if (priorityAction?.dueAt) {
+    return { priority: 0, time: new Date(priorityAction.dueAt).getTime() };
   }
 
-  if (!nextAction.dueAt) {
-    return { priority: 2, time: -new Date(job.lastActivityAt).getTime() };
-  }
-
-  const dueTime = new Date(nextAction.dueAt).getTime();
-
-  if (Number.isNaN(dueTime)) {
-    return { priority: 2, time: -new Date(job.lastActivityAt).getTime() };
-  }
-
-  return dueTime < now.getTime() ? { priority: 0, time: dueTime } : { priority: 1, time: dueTime };
+  const lastActivityTime = new Date(job.lastActivityAt).getTime();
+  return { priority: 1, time: Number.isNaN(lastActivityTime) ? 0 : -lastActivityTime };
 }
 
 function formatActionDateTime(value: string, now: Date, options: { includeTime: boolean }): string {

@@ -72,8 +72,8 @@ export default function App() {
     [lifecycleFilteredJobs, searchQuery],
   );
   const filteredJobs = useMemo(
-    () => sortJobsByAttentionPriority(searchedJobs, now),
-    [now, searchedJobs],
+    () => sortJobsByAttentionPriority(searchedJobs),
+    [searchedJobs],
   );
   const [selectedJobId, setSelectedJobId] = useState('');
   const selectedJob = filteredJobs.find((job) => job.id === selectedJobId) ?? filteredJobs[0] ?? null;
@@ -172,7 +172,6 @@ export default function App() {
     setActiveFilter(filter);
     const firstMatchingJob = sortJobsByAttentionPriority(
       jobsState.filter((job) => matchesJobFilter(job, filter, now)).filter((job) => matchesJobSearch(job, searchQuery)),
-      now,
     )[0];
     if (firstMatchingJob) {
       setSelectedJobId(firstMatchingJob.id);
@@ -279,7 +278,6 @@ export default function App() {
     const nextJobs = jobsState.map((job) => (job.id === deletedJob.id ? { ...job, deletedAt: timestamp } : job));
     const nextFilteredJobs = sortJobsByAttentionPriority(
       nextJobs.filter((job) => matchesJobFilter(job, activeFilter, now)),
-      now,
     );
 
     setJobsState(nextJobs);

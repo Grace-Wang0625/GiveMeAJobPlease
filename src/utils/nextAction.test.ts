@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Job } from '../types/job';
-import { formatNextActionLabel, getNextActionUrgency, sortJobsByAttentionPriority } from './nextAction';
+import {
+  formatNextActionLabel,
+  getNextActionUrgency,
+  getPendingPriorityAction,
+  sortJobsByAttentionPriority,
+} from './nextAction';
 
 const now = new Date('2026-07-12T09:00:00+08:00');
 
@@ -108,7 +113,7 @@ describe('next action display and sorting', () => {
     ).toBe('within24Hours');
   });
 
-  it('sorts overdue, dated, undated, and empty jobs by attention priority', () => {
+  it('pins incomplete interviews and assessments by deadline, then sorts other jobs by latest activity', () => {
     const sortedJobs = sortJobsByAttentionPriority(
       [
         makeJob({ id: 'empty-newer', lastActivityAt: '2026-07-11T12:00:00Z' }),
@@ -186,16 +191,48 @@ describe('next action display and sorting', () => {
           ],
         }),
       ],
-      now,
     );
 
     expect(sortedJobs.map((job) => job.id)).toEqual([
       'overdue',
       'tomorrow-interview',
       'after-tomorrow-assessment',
-      'undated',
       'empty-newer',
       'completed',
+      'undated',
     ]);
+  });
+
+  it('only treats incomplete scheduled interviews and assessments as priority actions', () => {
+    const interview = makeJob({
+      timeline: [
+        {
+          id: 'interview',
+          type: 'hr_interview',
+          title: 'HR 面',
+          status: 'scheduled',
+          scheduledAt: '2026-07-13T10:00:00+08:00',
+          createdAt: '2026-07-12T10:00:00+08:00',
+          updatedAt: '2026-07-12T10:00:00+08:00',
+        },
+      ],
+    });
+    const completedAssessment = makeJob({
+      timeline: [
+        {
+          id: 'assessment',
+          type: 'assessment',
+          title: 'OA',
+          status: 'completed',
+          deadlineAt: '2026-07-13T18:00:00+08:00',
+          completedAt: '2026-07-12T18:00:00+08:00',
+          createdAt: '2026-07-12T10:00:00+08:00',
+          updatedAt: '2026-07-12T18:00:00+08:00',
+        },
+      ],
+    });
+
+    expect(getPendingPriorityAction(interview)?.type).toBe('interview');
+    expect(getPendingPriorityAction(completedAssessment)).toBeUndefined();
   });
 });

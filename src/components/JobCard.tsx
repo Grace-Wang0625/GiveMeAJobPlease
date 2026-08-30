@@ -1,6 +1,7 @@
 import type { Job } from '../types/job';
 import { formatDateTime } from '../utils/date';
 import { getDaysSinceLastActivity, getDisplayLifecycleStatus } from '../utils/jobStatus';
+import { getPendingPriorityAction } from '../utils/nextAction';
 
 type JobCardProps = {
   job: Job;
@@ -38,13 +39,20 @@ export function JobCard({ job, isSelected, onSelect, now }: JobCardProps) {
   const stageClass = stageStyles[job.currentStage] ?? 'bg-slate-50 text-slate-600 ring-slate-200';
   const label = displayStatus === 'Active' ? job.currentStage : displayStatusLabels[displayStatus];
   const labelClass = displayStatus === 'Active' ? stageClass : statusStyles[displayStatus];
+  const isPendingPriority = Boolean(getPendingPriorityAction(job));
 
   return (
     <button
       type="button"
       onClick={() => onSelect(job.id)}
-      className={`w-full rounded-md border bg-white p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-sm ${
-        isSelected ? 'border-slate-900 ring-2 ring-slate-900/10' : 'border-slate-200'
+      className={`w-full rounded-md border p-3.5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-sm ${
+        isPendingPriority ? 'bg-amber-50/70 hover:border-amber-400' : 'bg-white hover:border-slate-300'
+      } ${
+        isSelected
+          ? 'border-slate-900 ring-2 ring-slate-900/10'
+          : isPendingPriority
+            ? 'border-amber-300'
+            : 'border-slate-200'
       } ${isInactive ? 'opacity-75' : ''}`}
     >
       <div className="flex items-start justify-between gap-3">
